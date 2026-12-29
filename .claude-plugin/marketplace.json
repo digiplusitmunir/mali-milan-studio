@@ -1,0 +1,12 @@
+{
+  "name": "mali-milan-studio",
+  "description": "Mali Milan social media team tools: plan, voice, build, render and edit short videos.",
+  "owner": { "name": "Mali Milan social media team" },
+  "plugins": [
+    {
+      "name": "mali-milan-creator",
+      "source": "./plugins/mali-milan-creator",
+      "description": "Makes and edits Mali Milan reels, launch films and how-to videos as code: script, scene plan, Hindi/English voiceover, HTML build, browser check, render, sound."
+    }
+  ]
+}

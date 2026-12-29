@@ -1,0 +1,592 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Rajasthani Mali Milan - launch 9x16</title>
+<style>
+  @font-face { font-family: Anek; src: url("fonts/AnekLatin.ttf"); font-weight: 100 800; }
+  @font-face { font-family: AnekDev; src: url("fonts/AnekDevanagari.ttf"); font-weight: 100 800; }
+  html,body{margin:0;background:#000;height:100%} body{display:flex;align-items:center;justify-content:center}
+  canvas{height:100vh;aspect-ratio:9/16;display:block}
+</style></head><body><canvas id="c"></canvas>
+<script src="gl3d.js"></script>
+<script src="data/geo.js"></script>
+<script src="data/states.js"></script>
+<script>
+// Rajasthani Mali Milan - 30 s launch film, 9:16. Page contract: renderAt(t), TOTAL, ready, EVENTS, ?t=, ?scale=2 (4K).
+// Logical canvas 1080x1920; ?scale=2 renders 2160x3840.
+const END = 30, W = 1080, H = 1920, q = new URLSearchParams(location.search), SCALE = parseFloat(q.get('scale') || '1');
+
+// ===== every beat time lives here (seconds) =====
+const B = {   // key hits sit on the music's beats / bar onsets (Chaudhary track from 4.0 s; ~172 bpm, beat 0.348 s)
+  s1: { land: 0.78, words: [0.95, 1.35], wordsOut: 2.0, squash: [2.05, 2.23], retract: 2.18, grow: [2.23, 2.93] },
+  s2: { spin: [2.3, 5.2], words: [3.1, 3.4], wordsOut: 5.05, total: 4.41, zoom: [4.3, 7.15], splits: [5.46, 6.0, 6.57], tap: 6.9, card: [7.27, 7.62], open: 8.29 },
+  s3: { morph: [8.4, 9.15], body: [8.65, 9.15], words: 8.85, req: 9.75, sent: 9.9, ok: 10.44, count: [10.55, 11.0], launch: [10.85, 11.53], content: [11.3, 11.7], sheen: [11.55, 12.25], back: [12.29, 12.9], wordsOut: 12.7 },
+  s4: { push: [12.9, 13.33], words: 13.25, react: 14.02, mine: 14.37, bursts: [14.47, 14.64, 14.82, 15.0, 15.14], share: 15.46, scroll: [15.8, 16.5], wordsOut: 16.65 },
+  s5: { tab: [16.86, 17.36], words: 17.2, day: 18.31, sheet: [18.5, 19.05], attend: 19.73, going: 19.88, conf: 19.83, wordsOut: 21.6 },
+  s6: { fall: [21.85, 22.59], words: 22.65, gens: [22.95, 23.3, 23.64, 23.99], squash: [24.65, 24.8], wordsOut: 24.6, flood: [24.8, 25.45] },
+  s7: { start: 25.2, sheen: [25.75, 26.5], words: 25.55, hindi: 26.2, box: 26.91, type: [27.25, 28.05], cta: 28.31 },
+};
+const C = { maroonD: '#4A0D12', maroon: '#861A20', saffron: '#F2A20C', gold: '#C98200', ink: '#1D1D1F', grey: '#6E6E73', light: '#F2F2F4', light2: '#ECECF0',
+  cream: '#FBF7EF', ocean: '#A9BDF0', land: '#F2EFE6', border: '#D8CDB4', terra: '#B4532A', saffronD: '#D98A06', tint: '#FDF1DB', wa: '#25D366' };
+const F = (w, s) => `${w} ${s}px Anek, AnekDev, "Segoe UI Emoji"`, FD = (w, s) => `${w} ${s}px AnekDev, Anek`;
+
+const clamp01 = v => Math.max(0, Math.min(1, v)), lerp = (a, b, k) => a + (b - a) * k, prog = (t, a, b) => clamp01((t - a) / (b - a));
+const outCubic = k => 1 - Math.pow(1 - clamp01(k), 3), inCubic = k => Math.pow(clamp01(k), 3), outQuart = k => 1 - Math.pow(1 - clamp01(k), 4);
+const inOutCubic = k => { k = clamp01(k); return k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2; };
+const sine = k => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(k));
+const L3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)], Q = v => Math.round(v * 500) / 500;
+const hsh = (i, s) => { const v = Math.sin(i * 127.1 + s * 311.7) * 43758.5453; return v - Math.floor(v); };
+const D2R = Math.PI / 180;
+const noPole = r => { for (let i = 1; i < r.length; i += 2) if (r[i] < -58) return false; return true; };   // Antarctica wraps the pole: never on screen here, and it inverts the fill
+
+const cv = document.getElementById('c'); cv.width = W * SCALE; cv.height = H * SCALE; const MAIN = cv.getContext('2d');
+const mk = () => { const c = document.createElement('canvas'); c.width = cv.width; c.height = cv.height; return c; };
+const TMP = mk(), ACC = mk(), S3 = GL3D.create(W * SCALE, H * SCALE);
+
+// ---------- assets ----------
+const IMG = {};
+const load = (k, src) => new Promise(r => { const i = new Image(); i.onload = () => { IMG[k] = i; r(); }; i.onerror = () => { console.error('missing ' + src); r(); }; i.src = src; });
+
+// ---------- 2D helpers ----------
+function rr(g, x, y, w, h, r) { g.beginPath(); g.roundRect(x, y, w, h, Math.max(0, Math.min(r, w / 2, h / 2))); }
+function maroonBg(g) { const gr = g.createRadialGradient(540, 860, 60, 540, 960, 1400); gr.addColorStop(0, '#6E151C'); gr.addColorStop(1, C.maroonD); return gr; }
+// word-by-word reveal: each word fades up from blurred to sharp with a small rise, and leaves the same way
+function words(g, str, x, y, o) {
+  const t = o.t, parts = str.split(' '); g.save(); g.font = o.font; g.fillStyle = o.color; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  const sp = g.measureText(' ').width, ws = parts.map(p => g.measureText(p).width), tot = ws.reduce((a, b) => a + b, 0) + sp * (parts.length - 1);
+  let cx = o.align === 'left' ? x : x - tot / 2; const st = o.stagger ?? 0.08, d = o.dur ?? 0.55, rise = o.rise ?? 22, bl = o.blur ?? 10;
+  parts.forEach((p, i) => {
+    const k = outCubic(prog(t, o.in + i * st, o.in + i * st + d)), ko = o.out != null ? sine(prog(t, o.out + i * 0.04, o.out + i * 0.04 + 0.35)) : 0, a = k * (1 - ko) * (o.alpha ?? 1);
+    if (a > 0.003) { const b = (1 - k) * bl + ko * bl; g.globalAlpha = a; g.filter = b > 0.05 ? `blur(${(b * SCALE).toFixed(2)}px)` : 'none'; g.fillText(p, cx, y + (1 - k) * rise - ko * rise * 0.6); }
+    cx += ws[i] + sp;
+  });
+  g.restore();
+}
+function ctext(g, s, x, y, font, color, a = 1) { g.save(); g.globalAlpha *= a; g.font = font; g.fillStyle = color; g.textAlign = 'center'; g.fillText(s, x, y); g.restore(); }
+function ltext(g, s, x, y, font, color, a = 1) { g.save(); g.globalAlpha *= a; g.font = font; g.fillStyle = color; g.textAlign = 'left'; g.fillText(s, x, y); g.restore(); }
+function ripple(g, x, y, k, color, rmax = 60) { if (k <= 0 || k >= 1) return; g.save(); g.globalAlpha = 0.38 * (1 - k); g.fillStyle = color; g.beginPath(); g.arc(x, y, lerp(8, rmax, outCubic(k)), 0, 7); g.fill(); g.restore(); }
+function draw3D(g, panels, cam, alpha = 1) { g.save(); g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = alpha; g.drawImage(S3.render(panels, cam), 0, 0); g.restore(); }
+const P = (p, pos, rot = [0, 0, 0], extra = {}) => Object.assign({ tex: p.tex, w: p.w, h: p.h, pos, rot }, extra);
+
+// the brand mark (assets/logo/icon.svg rebuilt): 8 saffron petals rx6 ry14 at 12 from centre, white r8, gold r4. s = px per svg unit
+function flower(g, cx, cy, s, kf, rot = 0, o = {}) {
+  g.save(); g.translate(cx, cy); g.rotate(rot); g.fillStyle = o.color || C.saffron;
+  for (let i = 0; i < 8; i++) { const k = kf(i); if (k <= 0.001) continue; g.save(); g.rotate(i * Math.PI / 4); g.globalAlpha = (o.alpha ?? 1) * clamp01(k * 2.5);
+    g.beginPath(); g.ellipse(0, -12 * s * k, 6 * s * (0.55 + 0.45 * k), 14 * s * k, 0, 0, 7); g.fill(); g.restore(); }
+  if (o.centre !== false) { g.globalAlpha = o.alpha ?? 1; g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 8 * s, 0, 7); g.fill(); g.fillStyle = C.gold; g.beginPath(); g.arc(0, 0, 4 * s, 0, 7); g.fill(); }
+  g.restore();
+}
+function emblemCircle(g, x, y, r, ring = true) {
+  if (ring) { g.fillStyle = C.saffron; g.beginPath(); g.arc(x, y, r + r * 0.09, 0, 7); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r + r * 0.05, 0, 7); g.fill(); }
+  if (!ring) { g.fillStyle = C.light2; g.beginPath(); g.arc(x, y, r + 1.5, 0, 7); g.fill(); }
+  g.save(); g.beginPath(); g.arc(x, y, r, 0, 7); g.clip(); g.fillStyle = '#fff'; g.fillRect(x - r, y - r, 2 * r, 2 * r); g.imageSmoothingQuality = 'high';
+  const s = r * 2 * 1.04; g.drawImage(IMG.emblem, x - s / 2, y - s / 2 + r * 0.04, s, s); g.restore();
+}
+function initials(g, x, y, r, txt, col, a = 1, ringCol = null) {
+  g.save(); g.globalAlpha *= a; if (ringCol) { g.fillStyle = ringCol; g.beginPath(); g.arc(x, y, r + Math.max(2.5, r * 0.1), 0, 7); g.fill(); }
+  g.fillStyle = col; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.fillStyle = '#fff'; g.font = F(700, r * 0.78); g.textAlign = 'center'; g.fillText(txt, x, y + r * 0.28); g.restore();
+}
+
+// ---------- procedural rangoli (illustration, cached) ----------
+const RANG = {};
+function rangoli(w, h) {
+  const key = w + 'x' + h; if (RANG[key]) return RANG[key];
+  const c = document.createElement('canvas'), ts = 2; c.width = w * ts; c.height = h * ts; const g = c.getContext('2d'); g.scale(ts, ts);
+  const bg = g.createLinearGradient(0, 0, w, h); bg.addColorStop(0, '#7A161C'); bg.addColorStop(1, '#4A0D12'); g.fillStyle = bg; g.fillRect(0, 0, w, h);
+  const motif = (cx, cy, R) => {
+    const ring = (n, rad, rx, ry, col, off = 0) => { g.fillStyle = col; for (let i = 0; i < n; i++) { g.save(); g.translate(cx, cy); g.rotate(off + i * 2 * Math.PI / n); g.beginPath(); g.ellipse(0, -rad, rx, ry, 0, 0, 7); g.fill(); g.restore(); } };
+    ring(16, R * 0.78, R * 0.09, R * 0.2, '#C98200', Math.PI / 16); ring(16, R * 0.74, R * 0.07, R * 0.17, C.saffron);
+    ring(12, R * 0.52, R * 0.1, R * 0.2, '#D9467A'); ring(12, R * 0.5, R * 0.05, R * 0.12, '#FFD9E6');
+    ring(8, R * 0.3, R * 0.1, R * 0.17, '#F7F1E3', Math.PI / 8); g.fillStyle = '#2E7D5B'; g.beginPath(); g.arc(cx, cy, R * 0.16, 0, 7); g.fill();
+    g.fillStyle = C.saffron; g.beginPath(); g.arc(cx, cy, R * 0.09, 0, 7); g.fill();
+    g.fillStyle = '#FFF4DC'; for (let i = 0; i < 32; i++) { const a = i * Math.PI / 16; g.beginPath(); g.arc(cx + Math.cos(a) * R * 0.97, cy + Math.sin(a) * R * 0.97, R * 0.025, 0, 7); g.fill(); }
+  };
+  const R = Math.min(h * 0.62, w * 0.4); motif(w / 2, h / 2, R);
+  g.globalAlpha = 0.55; motif(-R * 0.15, h * 0.1, R * 0.6); motif(w + R * 0.15, h * 0.9, R * 0.6); motif(w + R * 0.1, -R * 0.1, R * 0.45); motif(-R * 0.1, h + R * 0.1, R * 0.45); g.globalAlpha = 1;
+  RANG[key] = c; return c;
+}
+function rangImg(g, x, y, w, h, r) { g.save(); rr(g, x, y, w, h, r); g.clip(); g.drawImage(rangoli(w, h), x, y, w, h); g.restore(); }
+
+// ---------- icons ----------
+function iLock(g, x, y, col) { g.save(); g.strokeStyle = col; g.fillStyle = col; g.lineWidth = 2.4; g.beginPath(); g.arc(x + 8, y - 12, 5.5, Math.PI, 0); g.stroke(); rr(g, x, y - 12, 16, 13, 3); g.fill(); g.restore(); }
+function iClock(g, x, y, col) { g.save(); g.strokeStyle = col; g.lineWidth = 2.2; g.beginPath(); g.arc(x, y, 9, 0, 7); g.moveTo(x, y - 5); g.lineTo(x, y); g.lineTo(x + 4, y + 3); g.stroke(); g.restore(); }
+function iPin(g, x, y, col, s = 1) { g.save(); g.fillStyle = col; g.translate(x, y); g.scale(s, s); g.beginPath(); g.arc(0, -10, 7, Math.PI * 0.85, Math.PI * 2.15); g.lineTo(0, 2); g.closePath(); g.fill(); g.fillStyle = '#fff'; g.beginPath(); g.arc(0, -10, 2.6, 0, 7); g.fill(); g.restore(); }
+function iCal(g, x, y, col) { g.save(); g.strokeStyle = col; g.lineWidth = 2.2; rr(g, x, y - 16, 20, 18, 3); g.stroke(); g.beginPath(); g.moveTo(x, y - 10); g.lineTo(x + 20, y - 10); g.moveTo(x + 5, y - 19); g.lineTo(x + 5, y - 14); g.moveTo(x + 15, y - 19); g.lineTo(x + 15, y - 14); g.stroke(); g.restore(); }
+function iChev(g, x, y, col, lw = 3.2) { g.save(); g.strokeStyle = col; g.lineWidth = lw; g.lineCap = 'round'; g.lineJoin = 'round'; g.beginPath(); g.moveTo(x + 10, y - 12); g.lineTo(x, y); g.lineTo(x + 10, y + 12); g.stroke(); g.restore(); }
+function iChat(g, x, y, col) { g.save(); g.strokeStyle = col; g.lineWidth = 2.4; g.beginPath(); g.arc(x, y, 11, Math.PI * 0.75, Math.PI * 2.6); g.lineTo(x - 11, y + 11); g.closePath(); g.stroke(); g.restore(); }
+function statusBar(g, col) { g.fillStyle = col; g.font = F(600, 20); g.textAlign = 'left'; g.fillText('9:41', 38, 44); g.fillRect(430, 31, 26, 14); g.globalAlpha = 0.5; g.fillRect(457, 35, 3, 6); g.globalAlpha = 1;
+  for (let i = 0; i < 4; i++) g.fillRect(382 + i * 8, 44 - (i + 1) * 4, 5, (i + 1) * 4); }
+
+// ---------- textures (2D canvas drawn, so text stays sharp) ----------
+function panel(w, h, pad, draw, ts = 2) {
+  const c = document.createElement('canvas'); c.width = Math.round((w + pad * 2) * ts); c.height = Math.round((h + pad * 2) * ts); const p = { c, w: w + pad * 2, h: h + pad * 2, tex: null, key: null };
+  p.redraw = (...a) => { const key = JSON.stringify(a); if (key === p.key && p.tex) return p; p.key = key; const g = c.getContext('2d'); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, c.width, c.height);
+    g.setTransform(ts, 0, 0, ts, pad * ts, pad * ts); draw(g, ...a); if (p.tex) p.tex.update(); else p.tex = S3.texture(c); return p; };
+  return p;
+}
+
+// ================= SHOT 1-2: mark -> globe -> Rajasthan map =================
+function proj(V, lon, lat) {   // orthographic: returns [screen x, screen y, z (>0 = front), ux, uy]
+  const l = (lon - V.lon0) * D2R, p = lat * D2R, p0 = V.lat0 * D2R, cp = Math.cos(p);
+  const x = cp * Math.sin(l), y = Math.cos(p0) * Math.sin(p) - Math.sin(p0) * cp * Math.cos(l), z = Math.sin(p0) * Math.sin(p) + Math.cos(p0) * cp * Math.cos(l);
+  return [V.cx + V.R * x, V.cy - V.R * y, z, x, y];
+}
+function ringPath(g, V, ring) {   // polygon clipped against the visible hemisphere (z>=0) in 3D; each exit->entry gap follows the shorter limb arc
+  const n = ring.length / 2, pts = new Array(n); let first = -1;
+  for (let i = 0; i < n; i++) { pts[i] = proj(V, ring[2 * i], ring[2 * i + 1]); if (first < 0 && pts[i][2] > 0) first = i; }
+  if (first < 0) return;
+  const cross = (a, b) => { const s = a[2] / (a[2] - b[2]); return Math.atan2(lerp(a[4], b[4], s), lerp(a[3], b[3], s)); };
+  const L = a => [V.cx + V.R * Math.cos(a), V.cy - V.R * Math.sin(a)];
+  let exitA = null; g.moveTo(pts[first][0], pts[first][1]);
+  for (let k = 1; k <= n; k++) {
+    const c = pts[(first + k) % n], pr = pts[(first + k - 1) % n];
+    if (c[2] > 0) {
+      if (pr[2] <= 0) { const a = cross(pr, c); let d = a - exitA; while (d > Math.PI) d -= 2 * Math.PI; while (d < -Math.PI) d += 2 * Math.PI;
+        g.arc(V.cx, V.cy, V.R, -exitA, -(exitA + d), d > 0); const q = L(a); g.lineTo(q[0], q[1]); }
+      g.lineTo(c[0], c[1]);
+    } else if (pr[2] > 0) { exitA = cross(pr, c); const q = L(exitA); g.lineTo(q[0], q[1]); }
+  }
+  g.closePath();
+}
+function linePath(g, V, line) { let pen = false; for (let i = 0; i < line.length; i += 2) { const p = proj(V, line[i], line[i + 1]); if (p[2] <= 0) { pen = false; continue; } pen ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1]); pen = true; } }
+
+function view(t) {
+  const ks = outCubic(prog(t, ...B.s2.spin)), kz = inOutCubic(prog(t, ...B.s2.zoom));
+  const lon0 = lerp(lerp(210, 78, ks), 72.75, kz), lat0 = lerp(lerp(6, 22, ks), 25.05, kz);
+  let R = Math.exp(lerp(Math.log(400), Math.log(13000), kz)) * (1 + 0.04 * sine(prog(t, B.s2.zoom[1], B.s3.morph[1])));
+  let cx = 540, cy = lerp(1000, 1230, kz);
+  const kg = inOutCubic(prog(t, ...B.s1.grow));
+  if (kg < 1) { R = lerp(8 * 10 * markScale(B.s1.grow[0]), 400, kg); cy = lerp(860, 1000, kg); }
+  return { lon0, lat0, R, cx, cy };
+}
+function drawGlobe(g, V, landA, whiteA) {
+  const big = V.R > 1400;
+  g.save();
+  if (!big) { g.save(); g.shadowColor = 'rgba(20,0,5,0.45)'; g.shadowBlur = 60 * SCALE; g.shadowOffsetY = 18 * SCALE; g.beginPath(); g.arc(V.cx, V.cy, V.R, 0, 7); g.fillStyle = C.ocean; g.fill(); g.restore(); }
+  g.beginPath(); g.arc(V.cx, V.cy, V.R, 0, 7); const og = g.createRadialGradient(V.cx - V.R * 0.3, V.cy - V.R * 0.35, V.R * 0.1, V.cx, V.cy, V.R);
+  og.addColorStop(0, '#BCCDF6'); og.addColorStop(1, '#9DB2EA'); g.fillStyle = big ? C.ocean : og; g.fill(); g.clip();
+  if (landA > 0.002) {
+    const rA = prog(V.R, 2600, 3400), wA = 1 - prog(V.R, 3400, 4400);
+    g.lineJoin = 'round'; g.lineWidth = 1.3;
+    if (wA > 0) { g.globalAlpha = landA * wA; g.beginPath(); WORLD.forEach(r => ringPath(g, V, r)); g.fillStyle = C.land; g.fill(); g.strokeStyle = C.border; g.stroke(); }
+    if (rA > 0) { g.globalAlpha = landA * rA; g.beginPath(); GEO.region.forEach(r => ringPath(g, V, r)); g.fillStyle = C.land; g.fill(); g.strokeStyle = C.border; g.lineWidth = 1.6; g.stroke();
+      const sA = prog(V.R, 2400, 4200) * landA; if (sA > 0) { g.globalAlpha = sA * 0.9; g.beginPath(); STATES.lines.forEach(l => linePath(g, V, l)); g.strokeStyle = '#E2D8C3'; g.lineWidth = 1.2; g.setLineDash([6, 5]); g.stroke(); g.setLineDash([]);
+        g.beginPath(); STATES.raj.forEach(l => linePath(g, V, l)); g.strokeStyle = 'rgba(134,26,32,0.32)'; g.lineWidth = 2.2; g.stroke(); } }
+  }
+  g.globalAlpha = 1;
+  if (whiteA > 0.002) { g.globalAlpha = whiteA; g.fillStyle = '#fff'; g.fillRect(V.cx - V.R, V.cy - V.R, 2 * V.R, 2 * V.R); g.globalAlpha = 1; }
+  if (!big) {   // sphere shading + thin rim, fades away as the disc outgrows the frame
+    const sa = 1 - prog(V.R, 700, 1400); if (sa > 0) { const sg = g.createRadialGradient(V.cx - V.R * 0.25, V.cy - V.R * 0.3, V.R * 0.2, V.cx, V.cy, V.R); sg.addColorStop(0, 'rgba(255,255,255,0.10)'); sg.addColorStop(0.75, 'rgba(40,10,40,0)'); sg.addColorStop(1, 'rgba(40,10,40,0.22)');
+      g.globalAlpha = sa * (1 - whiteA); g.fillStyle = sg; g.fillRect(V.cx - V.R, V.cy - V.R, 2 * V.R, 2 * V.R); g.globalAlpha = 1; }
+  }
+  g.restore();
+}
+
+// illustrative pins (real city coordinates). Only Dhansa's Samaj is a real listing.
+const CITY = { dhansa: [72.75, 25.05, 'Dhansa'], sirohi: [72.86, 24.89, 'Sirohi'], pali: [73.33, 25.77, 'Pali'], jodhpur: [73.02, 26.29, 'Jodhpur'], jaipur: [75.79, 26.91, 'Jaipur'],
+  bikaner: [73.31, 28.02, 'Bikaner'], udaipur: [73.71, 24.58, 'Udaipur'], ajmer: [74.64, 26.45, 'Ajmer'], barmer: [71.39, 25.75, 'Barmer'],
+  mumbai: [72.88, 19.08], pune: [73.86, 18.52], ahmedabad: [72.57, 23.02], surat: [72.83, 21.17], bengaluru: [77.59, 12.97], chennai: [80.27, 13.08] };
+const leaf = k => ({ k, m: [k] }), grp = (thr, kids) => ({ thr, kids, m: kids.flatMap(c => c.m) });
+const DS = grp(11000, [leaf('dhansa'), leaf('sirohi')]);
+const RAJ = grp(4300, [leaf('bikaner'), leaf('jodhpur'), leaf('barmer'), leaf('pali'), DS, leaf('ajmer'), leaf('udaipur'), leaf('jaipur')]);
+const ROOT = grp(1300, [RAJ, grp(1e9, [leaf('ahmedabad'), leaf('surat')]), grp(1e9, [leaf('mumbai'), leaf('pune')]), grp(1e9, [leaf('bengaluru'), leaf('chennai')])]);
+function splitTimes(n) { if (!n.kids) return; n.split = 1e9; if (n.at) { n.split = n.at; n.kids.forEach(splitTimes); return; } for (let t = B.s2.zoom[0]; t < B.s3.morph[0]; t += 0.005) if (view(t).R >= n.thr) { n.split = t; break; } n.kids.forEach(splitTimes); }
+ROOT.at = B.s2.splits[0]; RAJ.at = B.s2.splits[1]; DS.at = B.s2.splits[2];
+const SPLIT = 0.42;
+function nodePos(V, n) { let lo = 0, la = 0; n.m.forEach(k => { lo += CITY[k][0]; la += CITY[k][1]; }); return proj(V, lo / n.m.length, la / n.m.length); }
+function bubble(g, x, y, n, a, s) { const r = n > 9 ? 36 : 31; g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(s, s);
+  g.fillStyle = 'rgba(134,26,32,0.22)'; g.beginPath(); g.arc(0, 0, r + 11, 0, 7); g.fill(); g.fillStyle = C.maroon; g.beginPath(); g.arc(0, 0, r, 0, 7); g.fill();
+  g.strokeStyle = C.gold; g.lineWidth = 4.5; g.beginPath(); g.arc(0, 0, r - 2.5, 0, 7); g.stroke(); g.fillStyle = '#fff'; g.font = F(700, 28); g.textAlign = 'center'; g.fillText(String(n), 0, 10); g.restore(); }
+function pin(g, x, y, a, s) { g.save(); g.globalAlpha = a; g.translate(x, y); g.scale(s, s); g.shadowColor = 'rgba(40,10,10,0.3)'; g.shadowBlur = 6 * SCALE; g.shadowOffsetY = 2 * SCALE;
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(0, 0, 19, 0, 7); g.fill(); g.shadowColor = 'transparent'; g.fillStyle = C.saffron; g.beginPath(); g.arc(0, 0, 16.5, 0, 7); g.fill();
+  g.fillStyle = C.maroon; g.beginPath(); g.arc(0, 0, 10.5, 0, 7); g.fill(); g.restore(); }
+function drawNode(g, V, t, n, from, ka) {   // ka: appear progress (from the parent's position)
+  const p = nodePos(V, n); if (p[2] < 0.15) return; const x = lerp(from[0], p[0], ka), y = lerp(from[1], p[1], ka);
+  if (n.kids && t >= n.split) {
+    const k = outCubic(prog(t, n.split, n.split + SPLIT)); if (k < 1) bubble(g, x, y, n.m.length, (1 - k) * ka, 1 + 0.25 * k);
+    n.kids.forEach(c => drawNode(g, V, t, c, [x, y], k)); return;
+  }
+  const a = clamp01(ka * 1.6), s = lerp(0.4, 1, outCubic(ka));
+  if (n.kids) { bubble(g, x, y, n.m.length, a, s); return; }
+  const lbl = CITY[n.k][2], la = prog(V.R, 6500, 10000) * 0.85 * a;
+  if (lbl && la > 0 && n.k !== 'dhansa') { g.save(); g.globalAlpha = la; g.font = F(600, 22); g.fillStyle = '#6E6E73'; g.textAlign = 'left'; g.lineWidth = 5; g.strokeStyle = 'rgba(242,239,230,0.9)'; g.strokeText(lbl, x + 26, y + 8); g.fillText(lbl, x + 26, y + 8); g.restore(); }
+  let ps = s; if (n.k === 'dhansa') { const kt = prog(t, B.s2.tap, B.s2.tap + 0.25); ps *= 1 + 0.25 * sine(kt); ripple(g, x, y, prog(t, B.s2.tap, B.s2.tap + 0.55), C.maroon, 80); }
+  pin(g, x, y, a, ps);
+}
+function mapCardDraw(g, t) {   // the real site's Samaj card (640 x 330 local units)
+  g.save(); g.shadowColor = 'rgba(30,10,10,0.28)'; g.shadowBlur = 40 * SCALE; g.shadowOffsetY = 14 * SCALE; rr(g, 0, 0, 640, 330, 28); g.fillStyle = '#fff'; g.fill();
+  g.beginPath(); g.moveTo(296, 328); g.lineTo(320, 352); g.lineTo(344, 328); g.fill(); g.restore();
+  ltext(g, 'Shri Likhmidasji Mali Samaj', 34, 74, F(700, 36), C.ink); ltext(g, 'Seva Sansthan Dhansa', 34, 116, F(700, 36), C.ink);
+  g.save(); g.strokeStyle = '#8E8E93'; g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(592, 40); g.lineTo(610, 58); g.moveTo(610, 40); g.lineTo(592, 58); g.stroke(); g.restore();
+  ltext(g, 'Dhansa', 34, 156, F(500, 25), C.grey);
+  let x = 34; g.font = F(500, 21); ['Locality', 'Not a member'].forEach(c => { const w = g.measureText(c).width + 32; rr(g, x, 176, w, 42, 21); g.fillStyle = C.light2; g.fill(); ltext(g, c, x + 16, 204, F(500, 21), C.grey); x += w + 10; });
+  const tp = prog(t, B.s2.open, B.s2.open + 0.5), press = Math.sin(Math.PI * prog(t, B.s2.open, B.s2.open + 0.22));
+  g.save(); g.translate(320, 271); g.scale(1 - 0.03 * press, 1 - 0.03 * press); rr(g, -286, -31, 572, 62, 31); g.fillStyle = C.maroon; g.fill(); g.clip(); ripple(g, 0, 0, tp, '#fff', 300);
+  ctext(g, 'Open Samaj  ›', 0, 9, F(700, 25), '#fff'); g.restore();
+}
+function markScale(t) {
+  const kl = outCubic(prog(t, -0.1, B.s1.land)), sq = Math.sin(Math.PI * prog(t, B.s1.land, B.s1.land + 0.22)), an = sine(prog(t, ...B.s1.squash));
+  return lerp(1.12, 1, kl) * (1 - 0.05 * sq) * (1 - 0.08 * an) * (1 + 0.025 * prog(t, B.s1.land, B.s1.squash[0]));
+}
+function drawMap(g, t) {
+  g.fillStyle = maroonBg(g); g.fillRect(0, 0, W, H);
+  const s = markScale(t), cx = 540, cy = 860, rot = 6 * D2R * prog(t, 0, B.s1.grow[1]);
+  if (t > B.s1.land) { const kr = outCubic(prog(t, B.s1.land, B.s1.land + 0.9)); if (kr < 1) { g.save(); g.globalAlpha = 0.35 * (1 - kr); g.strokeStyle = '#fff'; g.lineWidth = 6; g.beginPath(); g.arc(cx, cy, 270 * lerp(1, 1.9, kr), 0, 7); g.stroke(); g.restore(); } }
+  if (t < 3.0) flower(g, cx, cy, 10 * s, i => outCubic(prog(t, -0.3 + i * 0.08, 0.15 + i * 0.08)) * (1 - inCubic(prog(t, B.s1.retract + (7 - i) * 0.04, B.s1.retract + (7 - i) * 0.04 + 0.3))), rot, { centre: false });
+  if (t < B.s1.grow[0]) { g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 80 * s, 0, 7); g.fill(); g.fillStyle = C.gold; g.beginPath(); g.arc(cx, cy, 40 * s, 0, 7); g.fill(); }
+  else {
+    const V = view(t), kc = prog(t, 2.6, 3.1); drawGlobe(g, V, kc, 1 - kc);
+    const ga = 1 - prog(t, B.s1.grow[0], B.s1.grow[0] + 0.25); if (ga > 0) { g.save(); g.globalAlpha = ga; g.fillStyle = C.gold; g.beginPath(); g.arc(V.cx, V.cy, 40 * s, 0, 7); g.fill(); g.restore(); }
+    if (t >= B.s2.total) { const kt = outCubic(prog(t, B.s2.total, B.s2.total + 0.4)); const p0 = nodePos(V, ROOT); drawNode(g, V, t, ROOT, [p0[0], p0[1]], kt); }
+    const ka = prog(V.R, 2600, 4400) * (1 - prog(V.R, 7000, 10000)); if (ka > 0) { const p = proj(V, 73.6, 27.2); g.save(); g.globalAlpha = ka * 0.5; g.font = F(600, 30); g.letterSpacing = '10px'; g.fillStyle = C.maroon; g.textAlign = 'center'; g.fillText('RAJASTHAN', p[0], p[1]); g.restore(); }
+    const kcard = outCubic(prog(t, ...B.s2.card));
+    if (kcard > 0) { const d = proj(V, 72.75, 25.05), sc = lerp(0.92, 1, kcard); g.save(); g.globalAlpha = clamp01(kcard * 1.5); g.translate(d[0], d[1] - 26); g.scale(sc, sc); g.translate(-320, -352); mapCardDraw(g, t); g.restore(); }
+    const ia = prog(t, 6.0, 6.5); if (ia > 0) ctext(g, 'Illustrative map.', 540, 1800, F(500, 24), 'rgba(29,29,31,0.55)', ia);
+  }
+  words(g, 'Miles apart.', 540, 1330, { t, in: B.s1.words[0], out: B.s1.wordsOut, font: F(700, 96), color: '#fff', stagger: 0.09 });
+  words(g, 'One Samaj.', 540, 1446, { t, in: B.s1.words[1], out: B.s1.wordsOut + 0.05, font: F(700, 96), color: C.saffron, stagger: 0.09 });
+  words(g, 'Find your Samaj,', 540, 330, { t, in: B.s2.words[0], out: B.s2.wordsOut, font: F(700, 86), color: '#fff' });
+  words(g, 'wherever you are.', 540, 424, { t, in: B.s2.words[1], out: B.s2.wordsOut + 0.05, font: F(700, 86), color: C.saffron });
+}
+function mapCardRect(t) { const V = view(t), d = proj(V, 72.75, 25.05); return { x: d[0] - 320, y: d[1] - 26 - 352, w: 640, h: 330 }; }
+
+// ================= SHOT 3-5: phone UI (screen texture 520 x 1127) =================
+const SW = 520, SHh = 1127, BTN = { x: 24, y: 600, w: 472, h: 68 };
+const REACT = [['👍', 48], ['🙏', 36], ['ॐ', 21], ['🌼', 17], ['👏', 12]];
+function samajPage(g, s) {
+  g.fillStyle = C.light; g.fillRect(0, 0, SW, SHh);
+  const hg = g.createLinearGradient(0, 0, 0, 262); hg.addColorStop(0, C.maroon); hg.addColorStop(1, '#5E1117'); g.fillStyle = hg; g.fillRect(0, 0, SW, 262);
+  g.save(); g.beginPath(); g.rect(0, 0, SW, 262); g.clip(); flower(g, 450, 120, 6.5, () => 1, 0.2, { alpha: 0.12, centre: false }); g.restore();
+  statusBar(g, '#fff'); iChev(g, 28, 102, '#fff');
+  emblemCircle(g, 260, 262, 74);
+  ctext(g, 'Shri Likhmidasji Mali Samaj', 260, 394, F(700, 31), C.ink); ctext(g, 'Seva Sansthan Dhansa', 260, 430, F(700, 31), C.ink);
+  g.font = F(500, 20); const sub = 'Dhansa · Jalore, Rajasthan', sw = g.measureText(sub).width; iPin(g, 260 - sw / 2 - 14, 470, C.maroon, 0.9); ltext(g, sub, 260 - sw / 2 + 2, 466, F(500, 20), C.grey);
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.06)'; g.shadowBlur = 12; g.shadowOffsetY = 3; rr(g, 24, 492, 472, 92, 20); g.fillStyle = '#fff'; g.fill(); g.restore();
+  ltext(g, 'Members', 48, 526, F(500, 17), C.grey); ltext(g, 'Type', 284, 526, F(500, 17), C.grey); g.fillStyle = C.light2; g.fillRect(260, 508, 1.5, 60);
+  if (s.unlock < 1) { g.save(); g.globalAlpha = 1 - s.unlock; iLock(g, 48, 563, C.grey); ltext(g, 'Visible to members', 74, 562, F(500, 19), C.grey); g.restore(); }
+  if (s.unlock > 0) ltext(g, String(s.members), 48, 566 + (1 - s.unlock) * 8, F(700, 30), C.ink, s.unlock);
+  ltext(g, 'Locality', 284, 564, F(600, 21), C.ink);
+  // join button: request -> sent -> member
+  if (!s.btnHide) {
+    const b = BTN, press = Math.sin(Math.PI * clamp01(s.rp / 0.45)); g.save(); g.translate(b.x + b.w / 2, b.y + b.h / 2); g.scale(1 - 0.03 * press, 1 - 0.03 * press); g.translate(-b.w / 2, -b.h / 2);
+    rr(g, 0, 0, b.w, b.h, 34); g.fillStyle = C.saffron; g.fill();
+    if (s.k1 > 0) { g.globalAlpha = s.k1; rr(g, 0, 0, b.w, b.h, 34); g.fillStyle = C.light2; g.fill(); }
+    if (s.k2 > 0) { g.globalAlpha = s.k2; rr(g, 0, 0, b.w, b.h, 34); g.fillStyle = C.maroon; g.fill(); }
+    g.globalAlpha = 1; rr(g, 0, 0, b.w, b.h, 34); g.clip(); ripple(g, b.w / 2, b.h / 2, s.rp, '#fff', 260);
+    const a0 = 1 - s.k1, a1 = s.k1 * (1 - s.k2), a2 = s.k2;
+    if (a0 > 0) ctext(g, 'Request to join', b.w / 2, 43, F(700, 24), '#fff', a0);
+    if (a1 > 0) { g.save(); g.globalAlpha = a1; g.font = F(500, 20); const tx = 'Request sent · awaiting approval', tw = g.measureText(tx).width; iClock(g, b.w / 2 - tw / 2 - 6, 35, C.grey); ltext(g, tx, b.w / 2 - tw / 2 + 12, 42, F(500, 20), C.grey); g.restore(); }
+    if (a2 > 0) ctext(g, '✓  You’re a member', b.w / 2, 43, F(700, 24), '#fff', a2);
+    g.restore();
+  }
+  ltext(g, 'Samaj Wall', 28, 724, F(700, 22), C.ink); ltext(g, 'See all', 432, 724, F(600, 17), C.maroon);
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.06)'; g.shadowBlur = 12; g.shadowOffsetY = 3; rr(g, 24, 742, 472, 236, 20); g.fillStyle = '#fff'; g.fill(); g.restore();
+  emblemCircle(g, 62, 784, 20, false); ltext(g, 'Samaj Admin', 94, 780, F(700, 18), C.ink); ltext(g, '2h', 94, 802, F(500, 15), C.grey);
+  ltext(g, 'Jai Shri Likhmidasji 🙏 Sneh Milan 2027', 42, 840, F(500, 18), C.ink); ltext(g, 'dates are out. See you all there!', 42, 864, F(500, 18), C.ink);
+  rangImg(g, 42, 880, 436, 82, 12);
+}
+function tabsPage(g, s) {
+  g.fillStyle = C.light; g.fillRect(0, 0, SW, SHh);
+  // content: wall slides left as the calendar pushes in
+  g.save(); g.beginPath(); g.rect(0, 206, SW, SHh - 206); g.clip();
+  if (s.tab < 1) { g.save(); g.translate(-s.tab * SW * 0.35, -s.scroll); wallFeed(g, s); g.restore(); }
+  if (s.tab > 0) { g.save(); g.translate((1 - s.tab) * SW, 0); g.shadowColor = 'rgba(0,0,0,0.12)'; g.shadowBlur = 30; g.fillStyle = C.light; g.fillRect(0, 206, SW, SHh); g.shadowColor = 'transparent'; calPage(g, s); g.restore(); }
+  g.restore();
+  const hg = g.createLinearGradient(0, 0, 0, 150); hg.addColorStop(0, C.maroon); hg.addColorStop(1, '#6A141A'); g.fillStyle = hg; g.fillRect(0, 0, SW, 150);
+  statusBar(g, '#fff'); iChev(g, 26, 104, '#fff'); emblemCircle(g, 76, 104, 24, false);
+  ltext(g, 'Shri Likhmidasji Mali Samaj', 112, 100, F(700, 20), '#fff'); ltext(g, 'Dhansa · Seva Sansthan', 112, 124, F(500, 16), 'rgba(255,255,255,0.75)');
+  g.fillStyle = '#fff'; g.fillRect(0, 150, SW, 56); g.fillStyle = C.light2; g.fillRect(0, 205, SW, 1.5);
+  const tabs = ['Wall', 'Calendar', 'Members'], cxs = [87, 260, 433]; g.font = F(600, 20); const tw = tabs.map(x => g.measureText(x).width);
+  tabs.forEach((x, i) => { const act = i === 0 ? 1 - s.tab : i === 1 ? s.tab : 0; ctext(g, x, cxs[i], 186, F(600, 20), act > 0.5 ? C.ink : C.grey); });
+  const ux = lerp(cxs[0], cxs[1], s.tab), uw = lerp(tw[0], tw[1], s.tab) + 26; rr(g, ux - uw / 2, 200, uw, 5, 2.5); g.fillStyle = C.saffron; g.fill();
+}
+function card(g, x, y, w, h) { g.save(); g.shadowColor = 'rgba(0,0,0,0.06)'; g.shadowBlur = 12; g.shadowOffsetY = 3; rr(g, x, y, w, h, 22); g.fillStyle = '#fff'; g.fill(); g.restore(); }
+function reactChip(g, x, y, w, i, k, n, sel) {
+  if (k <= 0.002) return; g.save(); g.globalAlpha = clamp01(k * 1.4); g.translate(x + w / 2, y + 22); const sc = lerp(0.85, 1, outCubic(k)); g.scale(sc, sc); g.translate(-w / 2, -22);
+  rr(g, 0, 0, w, 44, 22); g.fillStyle = sel > 0 ? C.light : C.light; g.fill();
+  if (sel > 0) { g.globalAlpha *= sel; rr(g, 0, 0, w, 44, 22); g.fillStyle = C.tint; g.fill(); g.strokeStyle = C.saffron; g.lineWidth = 2; g.stroke(); g.globalAlpha = clamp01(k * 1.4); }
+  const gl = REACT[i][0]; if (gl === 'ॐ') ltext(g, gl, 13, 31, FD(700, 24), C.maroon); else ltext(g, gl, 11, 30, F(400, 21), C.ink);
+  ltext(g, String(n), 45, 29, F(600, 18), C.ink); g.restore();
+}
+function wallFeed(g, s) {
+  const y0 = 222; card(g, 16, y0, 488, 600);
+  emblemCircle(g, 56, y0 + 46, 24, false); ltext(g, 'Samaj Admin', 92, y0 + 42, F(700, 19), C.ink);
+  rr(g, 214, y0 + 24, 64, 24, 12); g.fillStyle = C.tint; g.fill(); ctext(g, 'Admin', 246, y0 + 41, F(600, 14), C.gold); ltext(g, '2h · Dhansa', 92, y0 + 68, F(500, 15), C.grey);
+  ltext(g, 'Jai Shri Likhmidasji 🙏 Sneh Milan 2027', 34, y0 + 114, F(500, 21), C.ink); ltext(g, 'dates are out. See you all there!', 34, y0 + 142, F(500, 21), C.ink);
+  rangImg(g, 32, y0 + 162, 456, 280, 16);
+  REACT.forEach((r, i) => reactChip(g, 32 + i * 93, y0 + 462, 84, i, s.react[i], s.cnt[i] + (i === 1 ? s.mineN : 0), i === 1 ? s.mine : 0));
+  // float-up bursts from the chips
+  if (s.bt > 0) B.s4.bursts.forEach((b0, j) => { const dt = s.bt - b0; if (dt < 0 || dt > 0.95) return; const ci = [1, 0, 3, 1, 4][j], k = dt / 0.95, x = 32 + ci * 93 + 26 + Math.sin(dt * 9 + j) * 8, y = y0 + 462 - 120 * outCubic(k);
+    g.save(); g.globalAlpha = Math.sin(Math.PI * k); g.translate(x, y); const sc = lerp(0.8, 1.25, k); g.scale(sc, sc); const gl = REACT[ci][0]; g.font = gl === 'ॐ' ? FD(700, 26) : F(400, 24); g.fillStyle = C.maroon; g.textAlign = 'center'; g.fillText(gl, 0, 0); g.restore(); });
+  const sb = { x: 32, y: y0 + 522, w: 456, h: 56 }, press = Math.sin(Math.PI * clamp01(s.sr / 0.4));
+  g.save(); g.translate(sb.x + sb.w / 2, sb.y + sb.h / 2); g.scale(1 - 0.03 * press, 1 - 0.03 * press); rr(g, -sb.w / 2, -sb.h / 2, sb.w, sb.h, 28); g.fillStyle = C.wa; g.fill(); g.clip(); ripple(g, 0, 0, s.sr, '#fff', 260);
+  g.font = F(700, 20); const tx = 'Share on WhatsApp', tw = g.measureText(tx).width; iChat(g, -tw / 2 - 10, -1, '#fff'); ltext(g, tx, -tw / 2 + 14, 7, F(700, 20), '#fff'); g.restore();
+  const y1 = y0 + 616; card(g, 16, y1, 488, 214);
+  initials(g, 56, y1 + 46, 24, 'KS', C.saffronD); ltext(g, 'Kavita Solanki', 92, y1 + 42, F(700, 19), C.ink); ltext(g, '1h · Pali', 92, y1 + 68, F(500, 15), C.grey);
+  ltext(g, 'Can’t wait! Our whole family is coming. 🌼', 34, y1 + 114, F(500, 21), C.ink);
+  reactChip(g, 32, y1 + 146, 84, 0, 1, 12, 0); reactChip(g, 125, y1 + 146, 84, 1, 1, 9, 0); reactChip(g, 218, y1 + 146, 84, 3, 1, 6, 0);
+  const y2 = y1 + 230; card(g, 16, y2, 488, 200); initials(g, 56, y2 + 46, 24, 'MP', C.terra); ltext(g, 'Mahesh Parihar', 92, y2 + 42, F(700, 19), C.ink); ltext(g, '3h · Jodhpur', 92, y2 + 68, F(500, 15), C.grey);
+  g.fillStyle = C.light2; rr(g, 34, y2 + 96, 400, 14, 7); g.fill(); rr(g, 34, y2 + 122, 300, 14, 7); g.fill();
+}
+const CALX = c => 40 + (c + 0.5) * (440 / 7), CALY = r => 368 + r * 64;
+function calPage(g, s) {
+  card(g, 16, 222, 488, 520);
+  ltext(g, 'March 2027', 40, 274, F(700, 27), C.ink); iChev(g, 420, 265, C.grey, 2.6); g.save(); g.translate(474, 265); g.scale(-1, 1); iChev(g, 0, 0, C.grey, 2.6); g.restore();
+  ['M', 'T', 'W', 'T', 'F', 'S', 'S'].forEach((d, i) => ctext(g, d, CALX(i), 322, F(600, 16), C.grey));
+  for (let d = 1; d <= 31; d++) { const r = Math.floor((d - 1) / 7), c = (d - 1) % 7, x = CALX(c), y = CALY(r);
+    if (d === 3) { g.strokeStyle = C.maroon; g.lineWidth = 2; g.beginPath(); g.arc(x, y - 7, 24, 0, 7); g.stroke(); }
+    let white = false; if (d === 14) { ripple(g, x, y - 7, s.dr, C.maroon, 60); if (s.day > 0) { g.fillStyle = C.maroon; g.beginPath(); g.arc(x, y - 7, 25 * outCubic(s.day), 0, 7); g.fill(); white = s.day > 0.5; } }
+    ctext(g, String(d), x, y, F(600, 20), white ? '#fff' : C.ink);
+    if ([6, 14, 21, 25].includes(d)) { g.fillStyle = white ? '#fff' : C.saffron; g.beginPath(); g.arc(x, y + 14, 4, 0, 7); g.fill(); } }
+  ltext(g, 'Upcoming', 28, 792, F(700, 22), C.ink); card(g, 16, 808, 488, 98);
+  rr(g, 32, 825, 64, 64, 14); g.fillStyle = C.tint; g.fill(); ctext(g, '14', 64, 858, F(700, 26), C.maroon); ctext(g, 'MAR', 64, 879, F(600, 13), C.gold);
+  ltext(g, 'Sneh Milan Samaroh 2027', 112, 852, F(700, 20), C.ink); ltext(g, 'Samaj Bhawan, Dhansa · 5:00 PM', 112, 878, F(500, 16), C.grey);
+}
+const SHEET_T = 567, ATT = { x: 24, y: SHEET_T + 410, w: 472, h: 66 }, STACK = ['SP', 'KS', 'MP', 'AM'], STACKC = [C.gold, C.saffronD, C.terra, '#6A141A'];
+function sheet(g, s) {
+  g.fillStyle = `rgba(25,8,10,${0.38 * s.sheet})`; g.fillRect(0, 0, SW, SHh);
+  const T = lerp(SHh + 20, SHEET_T, s.sheet); g.save(); g.translate(0, T - SHEET_T);
+  g.save(); g.shadowColor = 'rgba(0,0,0,0.2)'; g.shadowBlur = 30; rr(g, 0, SHEET_T, SW, 620, 30); g.fillStyle = '#fff'; g.fill(); g.restore();
+  rr(g, 230, SHEET_T + 12, 60, 6, 3); g.fillStyle = '#D1D1D6'; g.fill();
+  rangImg(g, 24, SHEET_T + 32, 472, 170, 18);
+  ltext(g, 'Sneh Milan Samaroh 2027', 28, SHEET_T + 246, F(700, 29), C.ink);
+  iCal(g, 28, SHEET_T + 286, C.maroon); ltext(g, 'Sun, 14 Mar · 5:00 PM', 62, SHEET_T + 286, F(500, 20), C.ink);
+  iPin(g, 38, SHEET_T + 324, C.maroon); ltext(g, 'Samaj Bhawan, Dhansa', 62, SHEET_T + 320, F(500, 20), C.ink);
+  const sy = SHEET_T + 370; STACK.forEach((ini, i) => initials(g, 44 + i * 30, sy, 21, ini, STACKC[i], 1, '#fff'));
+  if (s.me > 0 && !s.meHidden) { const k = outCubic(s.me); g.save(); g.translate(44 + 4 * 30, sy); g.scale(lerp(0.4, 1, k), lerp(0.4, 1, k)); initials(g, 0, 0, 21, 'RG', C.maroon, clamp01(k * 2), C.saffron); g.restore(); }
+  const gx = lerp(44 + 3 * 30 + 36, 44 + 4 * 30 + 36, outCubic(s.me)); ltext(g, `${s.going} going`, gx, sy + 7, F(600, 20), C.ink);
+  const b = ATT, press = Math.sin(Math.PI * clamp01(s.ar / 0.4)); g.save(); g.translate(b.x + b.w / 2, b.y + b.h / 2); g.scale(1 - 0.03 * press, 1 - 0.03 * press); g.translate(-b.w / 2, -b.h / 2);
+  rr(g, 0, 0, b.w, b.h, 33); g.fillStyle = C.maroon; g.fill(); if (s.att > 0) { g.globalAlpha = s.att; rr(g, 1, 1, b.w - 2, b.h - 2, 32); g.fillStyle = C.tint; g.fill(); g.strokeStyle = C.saffron; g.lineWidth = 2.5; g.stroke(); g.globalAlpha = 1; }
+  rr(g, 0, 0, b.w, b.h, 33); g.clip(); ripple(g, b.w / 2, b.h / 2, s.ar, '#fff', 260);
+  if (s.att < 1) ctext(g, 'I’m attending', b.w / 2, 42, F(700, 23), '#fff', 1 - s.att); if (s.att > 0) ctext(g, '✓  You’re going', b.w / 2, 42, F(700, 23), C.maroon, s.att);
+  g.restore(); g.restore();
+}
+function screenDraw(g, s) {
+  g.save(); rr(g, 0, 0, SW, SHh, 70); g.clip();
+  if (s.push < 1) { g.save(); g.translate(-s.push * SW * 0.35, 0); samajPage(g, s); g.restore(); }
+  if (s.push > 0) { g.save(); g.translate((1 - s.push) * SW, 0); g.shadowColor = 'rgba(0,0,0,0.18)'; g.shadowBlur = 30; g.fillStyle = C.light; g.fillRect(0, 0, SW, SHh); g.shadowColor = 'transparent'; tabsPage(g, s); g.restore(); }
+  if (s.sheet > 0) sheet(g, s);
+  g.fillStyle = '#000'; rr(g, SW / 2 - 70, 14, 140, 40, 20); g.fill();   // dynamic island
+  g.globalAlpha = 0.85; g.fillStyle = C.ink; rr(g, SW / 2 - 70, SHh - 22, 140, 6, 3); g.fill(); g.globalAlpha = 1;
+  g.restore();
+}
+function screenState(t) {
+  const S = B.s3, A = B.s4, E = B.s5;
+  return { rp: Q(prog(t, S.req, S.req + 0.5)), k1: Q(sine(prog(t, S.sent, S.sent + 0.25))), k2: Q(sine(prog(t, S.ok, S.ok + 0.3))),
+    unlock: Q(sine(prog(t, S.count[0], S.count[0] + 0.3))), members: Math.round(148 * outQuart(prog(t, S.count[0] + 0.05, S.count[1] + 0.3))),
+    btnHide: t >= S.launch[0] && t < S.back[1] ? 1 : 0, push: Q(inOutCubic(prog(t, ...A.push))),
+    react: REACT.map((r, i) => Q(outCubic(prog(t, A.react + i * 0.1, A.react + i * 0.1 + 0.35)))), cnt: REACT.map((r, i) => Math.round(r[1] * outQuart(prog(t, A.react + i * 0.1 + 0.05, A.react + i * 0.1 + 1.0)))),
+    mine: Q(sine(prog(t, A.mine, A.mine + 0.2))), mineN: t >= A.mine + 0.1 ? 1 : 0, bt: t > A.bursts[0] - 0.01 && t < A.bursts[4] + 1 ? Q(t) : 0,
+    sr: Q(prog(t, A.share, A.share + 0.5)), scroll: Q(300 * inOutCubic(prog(t, ...A.scroll))), tab: Q(inOutCubic(prog(t, ...E.tab))),
+    day: Q(prog(t, E.day + 0.05, E.day + 0.3)), dr: Q(prog(t, E.day, E.day + 0.5)), sheet: Q(outQuart(prog(t, ...E.sheet))),
+    ar: Q(prog(t, E.attend, E.attend + 0.5)), att: Q(sine(prog(t, E.attend + 0.12, E.attend + 0.4))), me: Q(prog(t, E.going, E.going + 0.35)), going: t >= E.going ? 127 : 126,
+    meHidden: t >= B.s6.fall[0] ? 1 : 0 };
+}
+// membership card (720 x 440) that grows out of the member button
+const MC = { w: 720, h: 440 };
+function memberCardDraw(g, s) {
+  const w = MC.w, h = MC.h, cw = lerp(BTN.w, w, s.m), ch = lerp(BTN.h, h, s.m), r = lerp(34, 34, s.m), x = (w - cw) / 2, y = (h - ch) / 2;
+  g.save(); g.shadowColor = `rgba(60,10,15,${0.35 * s.m})`; g.shadowBlur = 50 * 2; g.shadowOffsetY = 22 * 2; rr(g, x, y, cw, ch, r);
+  const gr = g.createLinearGradient(x, y, x + cw, y + ch); gr.addColorStop(0, '#9E232A'); gr.addColorStop(1, '#550F15'); g.fillStyle = gr; g.fill(); g.restore();
+  if (s.m < 0.35) ctext(g, '✓  You’re a member', w / 2, h / 2 + 9, F(700, 24), '#fff', 1 - s.m / 0.35);
+  if (s.c > 0.002) { g.save(); g.globalAlpha = s.c; rr(g, 0, 0, w, h, 34); g.clip();
+    flower(g, w - 40, 60, 13, () => 1, 0.15, { alpha: 0.13, centre: false });
+    flower(g, 78, 86, 1.75, () => 1, 0);
+    g.globalAlpha = s.c; g.font = F(700, 21); g.letterSpacing = '4px'; g.fillStyle = C.saffron; g.fillText('RAJASTHANI MALI MILAN', 140, 80);
+    g.font = F(600, 15); g.letterSpacing = '3px'; g.fillStyle = 'rgba(255,255,255,0.72)'; g.fillText('MEMBERSHIP CARD', 140, 106); g.letterSpacing = '0px';
+    ltext(g, 'Ramesh Gehlot', 48, 232, F(700, 62), '#fff');
+    ltext(g, 'Shri Likhmidasji Mali Samaj Seva Sansthan Dhansa', 48, 272, F(500, 21), 'rgba(255,255,255,0.86)');
+    g.fillStyle = 'rgba(255,255,255,0.35)'; for (let px = 48; px <= w - 48; px += 18) { g.beginPath(); g.arc(px, 312, 3.2, 0, 7); g.fill(); }
+    g.font = F(600, 15); g.letterSpacing = '3px'; g.fillStyle = 'rgba(255,255,255,0.62)'; g.fillText('MEMBER ID', 48, 362); g.letterSpacing = '0px';
+    ltext(g, 'RMM1001', 48, 404, F(700, 36), C.saffron);
+    emblemCircle(g, w - 92, 370, 44);
+    g.restore(); }
+}
+
+const T = {};
+let WORLD;
+function build() {
+  WORLD = GEO.world.filter(noPole);
+  T.screen = panel(SW, SHh, 0, screenDraw, 2);
+  T.body = panel(552, 1160, 0, g => { rr(g, 0, 0, 552, 1160, 86); g.fillStyle = '#0B0C0E'; g.fill(); const gr = g.createLinearGradient(0, 0, 552, 1160); gr.addColorStop(0, '#8A9099'); gr.addColorStop(0.5, '#3A3F47'); gr.addColorStop(1, '#7C828B');
+    g.strokeStyle = gr; g.lineWidth = 4; rr(g, 2, 2, 548, 1156, 84); g.stroke(); }).redraw();
+  T.slice = panel(552, 1160, 0, g => { rr(g, 0, 0, 552, 1160, 86); g.fillStyle = '#4A4F57'; g.fill(); }).redraw();
+  T.card = panel(MC.w, MC.h, 110, memberCardDraw, 2);
+  splitTimes(ROOT);
+}
+
+// one camera for shots 3-5: slow push, slow yaw
+const D0 = 2955, PHONE = [0, -90, 0];
+const phoneCam = t => ({ eye: [0, 0, D0 * (1 + 0.06 * (1 - sine(prog(t, B.s3.morph[1], B.s6.fall[1]))))], target: [0, 0, 0], fov: 36, focus: D0, aperture: 0 });
+const phi = t => -0.2 * sine(prog(t, B.s3.morph[1], B.s6.fall[1]));
+function screenRectAt(t) { const cam = phoneCam(t), a = S3.project([PHONE[0] - SW / 2, PHONE[1] + SHh / 2, 0], cam), b = S3.project([PHONE[0] + SW / 2, PHONE[1] - SHh / 2, 0], cam);
+  return { x: a[0] / SCALE, y: a[1] / SCALE, w: (b[0] - a[0]) / SCALE, h: (b[1] - a[1]) / SCALE, s: (b[0] - a[0]) / SCALE / SW }; }
+function onPhone(t, sx, sy, pos = PHONE) { const f = phi(t), lx = sx - SW / 2, ly = SHh / 2 - sy; return [pos[0] + lx * Math.cos(f), pos[1] + ly, pos[2] - lx * Math.sin(f) + 2]; }
+function toScreen(t, p) { const v = S3.project(p, phoneCam(t)); return [v[0] / SCALE, v[1] / SCALE]; }
+function memberCardPose(t) {
+  const S = B.s3, kl = inOutCubic(prog(t, ...S.launch)), kb = inOutCubic(prog(t, ...S.back)), f = phi(t);
+  const start = onPhone(t, BTN.x + BTN.w / 2, BTN.y + BTN.h / 2), end = [0, 170, 380];
+  let pos = L3(start, end, kl); if (kb > 0) pos = L3(end, start, kb);
+  const hold = prog(t, S.launch[1], S.back[0]), ry = lerp(lerp(f, -0.08, kl), lerp(-0.08, 0.06, hold), kl) * (1 - kb) + f * kb, rx = -0.05 * Math.sin(Math.PI * kl) * (1 - kb);
+  const m = kb > 0 ? 1 - kb : kl, c = sine(prog(t, ...S.content)) * (1 - sine(prog(t, S.back[0], S.back[0] + 0.25)));
+  return { pos, rot: [rx, ry, 0], m, c };
+}
+function confetti(g, t, p0) {
+  const dt = t - B.s5.conf; if (dt < 0 || dt > 2.1) return; const fade = 1 - prog(dt, 1.35, 2.1), cols = [C.saffron, '#F7B733', '#E8890C', C.gold, '#FFD27A', C.saffron, '#E8890C', C.maroon];
+  for (let i = 0; i < 52; i++) {
+    const h1 = hsh(i, 1), h2 = hsh(i, 2), h3 = hsh(i, 3), h4 = hsh(i, 4), d = h3 * 0.1, tt = Math.max(0, dt - d); if (tt <= 0) continue;
+    const ang = -Math.PI / 2 + (h1 - 0.5) * 3.0, sp = 1100 + 1000 * h2, vx = Math.cos(ang) * sp, vy = Math.sin(ang) * sp, kd = 2.6, e = (1 - Math.exp(-kd * tt)) / kd;
+    const x = p0[0] + vx * e + Math.sin(tt * (3 + h4 * 3) + i) * 22 * tt, y = p0[1] + vy * e + 380 * tt * tt;
+    const rot = h4 * 6 + tt * (4 + h1 * 6) * (h2 > 0.5 ? 1 : -1), flip = Math.cos(tt * (6 + h3 * 8) + i);
+    g.save(); g.globalAlpha = fade * clamp01(tt * 12); g.translate(x, y); g.rotate(rot); g.scale(1, 0.35 + 0.65 * Math.abs(flip)); g.fillStyle = cols[i % cols.length];
+    const sz = 0.8 + h1 * 0.6; g.beginPath(); g.ellipse(0, 0, 7 * sz, 16 * sz, 0, 0, 7); g.fill(); g.restore();
+  }
+}
+function drawPhoneWorld(g, t, bodyOnly = false, bodyAlpha = 1, bg = true) {
+  const cam = phoneCam(t), list = [], f = phi(t), kfade = sine(prog(t, ...B.s6.fall));
+  if (bg) { g.fillStyle = C.cream; g.fillRect(0, 0, W, H); }
+  if (kfade < 1) {
+    const pos = [PHONE[0], PHONE[1] - 380 * kfade, PHONE[2] - 500 * kfade], n = [Math.sin(f), 0, Math.cos(f)], al = (1 - kfade) * bodyAlpha;
+    for (let i = 10; i >= 1; i--) list.push(P(T.slice, [pos[0] - n[0] * i * 1.7, pos[1], pos[2] - n[2] * i * 1.7], [0, f, 0], { alpha: al, light: 0.55 + 0.04 * i, bias: -i }));
+    list.push(P(T.body, pos, [0, f, 0], { alpha: al, bias: 2 }));
+    if (!bodyOnly) { T.screen.redraw(screenState(t)); list.push(P(T.screen, [pos[0] + n[0] * 0.6, pos[1], pos[2] + n[2] * 0.6], [0, f, 0], { alpha: al, bias: 6, sheen: 0.05, sheenPos: 0.3 - f * 1.6 })); }
+  }
+  if (!bodyOnly && t >= B.s3.launch[0] && t < B.s3.back[1]) {
+    const mp = memberCardPose(t), sh = prog(t, ...B.s3.sheen); T.card.redraw({ m: Q(mp.m), c: Q(mp.c) });
+    list.push(P(T.card, mp.pos, mp.rot, { bias: 600, sheen: 0.2 * Math.sin(Math.PI * sh), sheenPos: lerp(-0.2, 1.2, sh) }));
+  }
+  draw3D(g, list, cam);
+  if (bodyOnly) return;
+  confetti(g, t, toScreen(t, onPhone(t, ATT.x + ATT.w / 2, ATT.y + ATT.h / 2)));
+  const hc = F(700, 80);
+  words(g, 'Join your Samaj', 540, 318, { t, in: B.s3.words, out: B.s3.wordsOut, font: hc, color: C.ink });
+  words(g, 'in one tap.', 540, 404, { t, in: B.s3.words + 0.3, out: B.s3.wordsOut + 0.05, font: hc, color: C.maroon });
+  words(g, 'Stay close,', 540, 318, { t, in: B.s4.words, out: B.s4.wordsOut, font: hc, color: C.ink });
+  words(g, 'every day.', 540, 404, { t, in: B.s4.words + 0.25, out: B.s4.wordsOut + 0.05, font: hc, color: C.maroon });
+  words(g, 'Never miss', 540, 318, { t, in: B.s5.words, out: B.s5.wordsOut, font: hc, color: C.ink });
+  words(g, 'a Milan.', 540, 404, { t, in: B.s5.words + 0.25, out: B.s5.wordsOut + 0.05, font: hc, color: C.maroon });
+}
+
+// ================= SHOT 6: family tree =================
+const TREE = [   // [initials, name, id, colour, x, y, appear]
+  ['RG', 'Ramesh Gehlot', 'RMM1001', C.maroon, 390, 1160, -1],
+  ['PG', 'Priya Gehlot', 'RMM1002', C.saffronD, 690, 1160, 0],
+  ['SG', 'Suresh Gehlot', 'RMM1004', '#6A141A', 390, 900, 1], ['GD', 'Geeta Devi', 'RMM1005', C.terra, 690, 900, 1],
+  ['ML', 'Mohan Lal Gehlot', 'RMM1007', C.maroonD, 390, 640, 2], ['KD', 'Kamla Devi', 'RMM1008', C.gold, 690, 640, 2],
+  ['AG', 'Aarav', 'RMM1003', C.gold, 380, 1420, 3], ['DG', 'Diya', 'RMM1006', C.terra, 700, 1420, 3],
+];
+const NR = 56;
+function bez(g, a, b, c, d, k) {   // partial cubic bezier stroke
+  if (k <= 0) return; const N = 40; g.beginPath(); for (let i = 0; i <= N * k; i++) { const u = i / N, v = 1 - u; const x = v * v * v * a[0] + 3 * v * v * u * b[0] + 3 * v * u * u * c[0] + u * u * u * d[0], y = v * v * v * a[1] + 3 * v * v * u * b[1] + 3 * v * u * u * c[1] + u * u * u * d[1]; i ? g.lineTo(x, y) : g.moveTo(x, y); } g.stroke();
+}
+function youStart(t0) { const sy = SHEET_T + 370, p = toScreen(t0, onPhone(t0, 44 + 4 * 30, sy)), p2 = toScreen(t0, onPhone(t0, 44 + 4 * 30 + 21, sy)); return { x: p[0], y: p[1], r: Math.abs(p2[0] - p[0]) }; }
+function drawTree(g, t) {
+  const G = B.s6.gens, z = 1 + 0.03 * prog(t, B.s6.fall[1], B.s6.flood[0]); g.save(); g.translate(540, 1030); g.scale(z, z); g.translate(-540, -1030);
+  g.strokeStyle = 'rgba(201,130,0,0.75)'; g.lineWidth = 4; g.lineCap = 'round';
+  const lk = i => sine(prog(t, G[i], G[i] + 0.3)), Y = [640, 900, 1160, 1420];
+  // couple links (spouses), then lines that grow outward from you
+  [[2, 0], [1, 1], [0, 2]].forEach(([row, gi]) => { const k = lk(gi), y = Y[row]; if (k <= 0) return; const half = (690 - 390 - 2 * NR) / 2; g.beginPath(); g.moveTo(540 - half * k, y); g.lineTo(540 + half * k, y); g.stroke();
+    g.save(); g.fillStyle = C.saffron; g.globalAlpha = k; g.beginPath(); g.arc(540, y, 7, 0, 7); g.fill(); g.restore(); });
+  bez(g, [390, 1160 - NR - 6], [390, 1040], [540, 1020], [540, 906], lk(1));          // you -> parents
+  bez(g, [390, 900 - NR - 6], [390, 780], [540, 760], [540, 646], lk(2));            // father -> grandparents
+  bez(g, [540, 1166], [540, 1340], [380, 1300], [380, 1420 - NR - 6], lk(3));        // you + spouse -> children
+  bez(g, [540, 1166], [540, 1340], [700, 1300], [700, 1420 - NR - 6], lk(3));
+  TREE.forEach(([ini, name, id, col, x, y, gi], i) => {
+    let k; if (gi < 0) k = 1; else k = outCubic(prog(t, G[gi] + 0.12 + (i % 2) * 0.06, G[gi] + 0.5 + (i % 2) * 0.06));
+    if (k <= 0) return;
+    if (gi < 0 && t < B.s6.fall[1]) return;   // the flying avatar is drawn separately until it lands
+    const sq = gi < 0 ? sine(prog(t, ...B.s6.squash)) * (1 - prog(t, B.s6.flood[0], B.s6.flood[0] + 0.1)) : 0, r = (gi < 0 ? NR + 6 : NR) * lerp(0.85, 1, k) * (1 - 0.08 * sq);
+    g.save(); g.globalAlpha = k; g.shadowColor = 'rgba(80,30,10,0.18)'; g.shadowBlur = 18 * SCALE; g.shadowOffsetY = 6 * SCALE; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r + 5, 0, 7); g.fill(); g.restore();
+    initials(g, x, y, r, ini, col, k, gi < 0 ? C.saffron : null);
+    ctext(g, gi < 0 ? name + ' (you)' : name, x, y + NR + 40 + (1 - k) * 10, F(600, 25), C.ink, k); ctext(g, id, x, y + NR + 66 + (1 - k) * 10, F(500, 19), C.grey, k);
+  });
+  g.restore();
+  if (t < B.s6.fall[1] + 0.001) {   // your avatar flies out of the event's avatar stack into the tree
+    const s0 = youStart(B.s6.fall[0]), k = inOutCubic(prog(t, ...B.s6.fall)), tx = 390, ty = 1160, cx = lerp(s0.x, tx, 0.5) + 160, cy = Math.min(s0.y, ty) - 120;
+    const x = (1 - k) * (1 - k) * s0.x + 2 * (1 - k) * k * cx + k * k * tx, y = (1 - k) * (1 - k) * s0.y + 2 * (1 - k) * k * cy + k * k * ty, r = lerp(s0.r, NR + 6, k);
+    g.save(); g.shadowColor = 'rgba(80,30,10,0.18)'; g.shadowBlur = 18 * SCALE * k; g.shadowOffsetY = 6 * SCALE * k; g.fillStyle = '#fff'; g.beginPath(); g.arc(x, y, r + lerp(2, 5, k), 0, 7); g.fill(); g.restore();
+    initials(g, x, y, r, 'RG', C.maroon, 1, C.saffron);
+  }
+  words(g, 'Your roots,', 540, 330, { t, in: B.s6.words, out: B.s6.wordsOut, font: F(700, 80), color: C.ink });
+  words(g, 'together.', 540, 416, { t, in: B.s6.words + 0.25, out: B.s6.wordsOut + 0.05, font: F(700, 80), color: C.maroon });
+}
+
+// ================= SHOT 7: end card (no camera drift) =================
+function drawEnd(g, t) {
+  g.fillStyle = maroonBg(g); g.fillRect(0, 0, W, H);
+  const S = B.s7, ke = outCubic(prog(t, S.start, S.start + 0.8)), sc = lerp(0.93, 1, ke), cx = 540, cy = 700;
+  g.save(); g.translate(cx, cy); g.scale(sc, sc); g.translate(-cx, -cy);
+  const rot = (t - S.start) * 4 * D2R;
+  flower(g, cx, cy, 9.6, i => outCubic(prog(t, S.start + 0.05 + i * 0.05, S.start + 0.5 + i * 0.05)), rot, { centre: false });
+  g.fillStyle = C.maroonD; g.beginPath(); g.arc(cx, cy, 147, 0, 7); g.fill(); g.fillStyle = C.saffron; g.beginPath(); g.arc(cx, cy, 139, 0, 7); g.fill();
+  g.fillStyle = '#fff'; g.beginPath(); g.arc(cx, cy, 132, 0, 7); g.fill(); emblemCircle(g, cx, cy, 125, false);
+  const k = prog(t, ...S.sheen); if (k > 0 && k < 1) { g.save(); g.beginPath(); g.arc(cx, cy, 125, 0, 7); g.clip(); const p = lerp(-1.4, 1.4, sine(k)) * 125, gr = g.createLinearGradient(cx + p - 90, cy + p - 90, cx + p + 90, cy + p + 90);
+    gr.addColorStop(0, 'rgba(255,255,255,0)'); gr.addColorStop(0.5, 'rgba(255,255,255,0.42)'); gr.addColorStop(1, 'rgba(255,255,255,0)'); g.fillStyle = gr; g.fillRect(cx - 140, cy - 140, 280, 280); g.restore(); }
+  g.restore();
+  g.save(); g.letterSpacing = '12px'; words(g, 'RAJASTHANI', 546, 1066, { t, in: S.words, font: F(700, 36), color: C.saffron, blur: 6, rise: 12 }); g.restore();
+  words(g, 'Mali Milan', 540, 1186, { t, in: S.words + 0.15, font: F(700, 128), color: '#fff', stagger: 0.1 });
+  words(g, 'अपने समाज से जुड़िए', 540, 1268, { t, in: S.hindi, font: FD(600, 56), color: 'rgba(255,255,255,0.92)', stagger: 0.08 });
+  const kb = outCubic(prog(t, S.box, S.box + 0.5));
+  if (kb > 0) { g.save(); g.globalAlpha = kb; g.translate(0, (1 - kb) * 20); rr(g, 230, 1310, 620, 92, 46); g.fillStyle = '#fff'; g.shadowColor = 'rgba(20,0,5,0.3)'; g.shadowBlur = 30 * SCALE; g.shadowOffsetY = 10 * SCALE; g.fill(); g.shadowColor = 'transparent';
+    g.strokeStyle = C.maroon; g.lineWidth = 4.5; g.lineCap = 'round'; g.beginPath(); g.arc(285, 1352, 14, 0, 7); g.stroke(); g.beginPath(); g.moveTo(295, 1362); g.lineTo(307, 1374); g.stroke();
+    const url = 'mali-milan.in', n = Math.floor(url.length * prog(t, ...S.type)), txt = url.slice(0, n); g.font = F(600, 42); g.fillStyle = C.ink; g.textAlign = 'left'; g.fillText(txt, 330, 1371);
+    const typing = t < S.type[1], on = typing || Math.floor((t - S.type[1]) * 2.4) % 2 === 0; if (t > S.type[0] - 0.2 && on) { g.fillStyle = C.maroon; g.fillRect(334 + g.measureText(txt).width, 1333, 3.5, 48); }
+    g.restore(); }
+  words(g, 'Join your Samaj →', 540, 1496, { t, in: S.cta, font: F(700, 42), color: C.saffron, blur: 6, rise: 14 });
+}
+
+// ---------- frame assembly ----------
+function frame(g, t) {
+  if (t < B.s3.morph[0]) return drawMap(g, t);
+  if (t < B.s3.morph[1]) {   // the map card becomes the phone screen
+    const k = inOutCubic(prog(t, ...B.s3.morph)), r0 = mapCardRect(B.s3.morph[0]), r1 = screenRectAt(B.s3.morph[1]);
+    drawMap(g, t); g.save(); g.globalAlpha = sine(prog(t, B.s3.morph[0], B.s3.morph[0] + 0.6)); g.fillStyle = C.cream; g.fillRect(0, 0, W, H); g.restore();
+    drawPhoneWorld(g, t, true, sine(prog(t, ...B.s3.body)), false);
+    words(g, 'Join your Samaj', 540, 318, { t, in: B.s3.words, font: F(700, 80), color: C.ink });
+    const x = lerp(r0.x, r1.x, k), y = lerp(r0.y, r1.y, k), w = lerp(r0.w, r1.w, k), h = lerp(r0.h, r1.h, k);
+    g.save(); g.shadowColor = `rgba(30,10,10,${0.28 * (1 - k)})`; g.shadowBlur = 40 * SCALE; g.shadowOffsetY = 14 * SCALE; rr(g, x, y, w, h, lerp(28, 70 * r1.s, k)); g.fillStyle = '#fff'; g.fill(); g.restore();
+    g.save(); rr(g, x, y, w, h, lerp(28, 70 * r1.s, k)); g.clip();
+    T.screen.redraw(screenState(t)); const ka = sine(prog(k, 0.15, 0.7)); g.globalAlpha = ka; g.drawImage(T.screen.c, x, y, w, h);
+    const kc = 1 - sine(prog(k, 0, 0.4)); if (kc > 0) { g.globalAlpha = kc; g.translate(x, y); g.scale(w / 640, h / 330); mapCardDraw(g, t); } g.restore(); return;
+  }
+  if (t < B.s6.flood[0]) { drawPhoneWorld(g, t); if (t >= B.s6.fall[0]) drawTree(g, t); return; }
+  if (t < B.s6.flood[1]) {
+    drawPhoneWorld(g, t); drawTree(g, t); const k = inOutCubic(prog(t, ...B.s6.flood)), z = 1 + 0.03 * prog(t, B.s6.fall[1], B.s6.flood[0]), fx = 540 + (390 - 540) * z, fy = 1030 + (1160 - 1030) * z;
+    g.save(); g.beginPath(); g.arc(fx, fy, lerp((NR + 6) * z * 0.92, 2400, k), 0, 7); g.clip(); drawEnd(g, t); g.restore(); return;
+  }
+  drawEnd(g, t);
+}
+
+// ---------- motion blur: sub-frames over a 180-degree shutter (?sub=) ----------
+const SUB = parseInt(q.get('sub') || '2'), SHUTTER = 0.5 / 24;   // 2 sub-frames, 180-degree shutter at 24 fps
+let built = false;
+function render(t) {
+  if (!built) { build(); built = true; }
+  const A = ACC.getContext('2d'); A.setTransform(1, 0, 0, 1, 0, 0); A.globalAlpha = 1; A.clearRect(0, 0, ACC.width, ACC.height);
+  for (let i = 0; i < SUB; i++) {
+    const ts = SUB === 1 ? t : Math.max(0, Math.min(END - 0.0001, t + (i / (SUB - 1) - 0.5) * SHUTTER)), g = TMP.getContext('2d');
+    g.setTransform(1, 0, 0, 1, 0, 0); g.globalAlpha = 1; g.filter = 'none'; g.clearRect(0, 0, TMP.width, TMP.height); g.setTransform(SCALE, 0, 0, SCALE, 0, 0);
+    frame(g, ts); A.globalAlpha = 1 / (i + 1); A.drawImage(TMP, 0, 0);
+  }
+  MAIN.setTransform(1, 0, 0, 1, 0, 0); MAIN.globalAlpha = 1; MAIN.drawImage(ACC, 0, 0);
+}
+
+// ---------- sound sync beats ----------
+function buildEvents() {
+  splitTimes(ROOT);
+  const E = [{ name: 'mark.land', t: B.s1.land }, { name: 'words.s1', t: B.s1.words[0] }, { name: 'mark.squash', t: B.s1.squash[0] }, { name: 'globe.grow', t: B.s1.grow[0] },
+    { name: 'words.s2', t: B.s2.words[0] }, { name: 'cluster.total', t: B.s2.total }, { name: 'zoom', t: B.s2.zoom[0] },
+    { name: 'split.0', t: ROOT.split }, { name: 'split.1', t: RAJ.split }, { name: 'split.2', t: DS.split },
+    { name: 'pin.tap', t: B.s2.tap }, { name: 'card.pop', t: B.s2.card[0] }, { name: 'open.tap', t: B.s2.open }, { name: 'morph', t: B.s3.morph[0] }, { name: 'phone.on', t: B.s3.morph[1] },
+    { name: 'req.tap', t: B.s3.req }, { name: 'approved', t: B.s3.ok }, { name: 'card.launch', t: B.s3.launch[0] }, { name: 'card.land', t: B.s3.launch[1] }, { name: 'card.back', t: B.s3.back[0] }, { name: 'card.home', t: B.s3.back[1] },
+    { name: 'wall.push', t: B.s4.push[0] }, ...REACT.map((r, i) => ({ name: 'react.' + i, t: B.s4.react + i * 0.1 })), { name: 'namaste.tap', t: B.s4.mine },
+    ...B.s4.bursts.map((b, i) => ({ name: 'burst.' + i, t: b })), { name: 'share.tap', t: B.s4.share }, { name: 'scroll', t: B.s4.scroll[0] },
+    { name: 'tab.cal', t: B.s5.tab[0] }, { name: 'day.tap', t: B.s5.day }, { name: 'sheet.up', t: B.s5.sheet[0] }, { name: 'attend.tap', t: B.s5.attend }, { name: 'confetti', t: B.s5.conf }, { name: 'going', t: B.s5.going },
+    { name: 'phone.fall', t: B.s6.fall[0] }, { name: 'you.land', t: B.s6.fall[1] }, ...B.s6.gens.map((g0, i) => ({ name: 'gen.' + i, t: g0 + 0.12 })), { name: 'flood.maroon', t: B.s6.flood[0] },
+    { name: 'end.land', t: B.s6.flood[1] }, { name: 'end.words', t: B.s7.words }, { name: 'hindi', t: B.s7.hindi }, { name: 'search.box', t: B.s7.box }, { name: 'type.start', t: B.s7.type[0] }, { name: 'cta', t: B.s7.cta }, { name: 'end', t: END }];
+  return E.map(e => ({ name: e.name, t: Math.round(e.t * 1000) / 1000 }));
+}
+window.TOTAL = END; window.renderAt = t => render(t);
+window.ready = Promise.all([
+  load('emblem', 'assets/logo/emblem.png'),
+  ...[F(700, 40), F(600, 40), F(500, 20), F(400, 20)].map(f => document.fonts.load(f, 'Aa')), document.fonts.load(FD(600, 40), 'अॐ'), document.fonts.load(FD(700, 40), 'अॐ'),
+]).then(() => { window.EVENTS = buildEvents(); if (q.has('t')) render(parseFloat(q.get('t'))); else (function tick(n) { render((n / 1000) % END); requestAnimationFrame(tick); })(0); return true; });
+</script></body></html>

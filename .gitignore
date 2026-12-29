@@ -1,0 +1,9 @@
+# Big intermediate renders and caches (keep finals under videos/*/out by name if you want them in git)
+videos/*/out/stills/
+videos/*/out/*.wav
+videos/*/build/
+**/.hyperframes/
+**/node_modules/
+__pycache__/
+*.pyc
+.env

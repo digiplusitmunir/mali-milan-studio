@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><title>Starter (1080x1920)</title>
+<style>html,body{margin:0;background:#000;height:100%} body{display:flex;align-items:center;justify-content:center} canvas{height:100vh;aspect-ratio:9/16}</style>
+</head><body><canvas id="c"></canvas>
+<script>
+// Three-scene starter. render.mjs needs these four globals and a canvas with id "c":
+//   renderAt(t)  draws the exact frame at t seconds (same t = same picture, so no Math.random, Date.now or timers)
+//   TOTAL        length in seconds
+//   ready        promise that resolves when fonts and images are loaded
+//   EVENTS       [{name, t}] moments that get a sound effect
+// Open in a browser to preview (it loops). Add ?t=2.5 to freeze on one moment.
+
+// Every beat time lives here. With a voiceover, copy these from the word timestamps.
+const B = { hook: 0, idea: 2.5, close: 5.5, T: 8 };
+const W = 1080, H = 1920, q = new URLSearchParams(location.search), S = +(q.get('scale') || 1);
+const cv = document.getElementById('c'); cv.width = W * S; cv.height = H * S;
+const g = cv.getContext('2d');
+
+const clamp = v => Math.max(0, Math.min(1, v));
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const out = k => 1 - Math.pow(1 - clamp(k), 3);
+const inOut = k => { k = clamp(k); return k < .5 ? 4 * k * k * k : 1 - Math.pow(2 - 2 * k, 3) / 2; };
+
+// Words rise in one at a time, starting at t0.
+function line(text, y, size, color, t, t0) {
+  g.font = `800 ${size}px system-ui, "Segoe UI", Arial, sans-serif`; g.textBaseline = 'middle'; g.textAlign = 'left';
+  const words = text.split(' '), gap = size * .28, ws = words.map(w => g.measureText(w).width);
+  let x = (W - ws.reduce((a, b) => a + b, 0) - gap * (words.length - 1)) / 2;
+  words.forEach((w, i) => {
+    const k = out(prog(t, t0 + i * .08, t0 + i * .08 + .45));
+    g.globalAlpha = k; g.fillStyle = color; g.fillText(w, x, y + (1 - k) * 40); x += ws[i] + gap;
+  });
+  g.globalAlpha = 1;
+}
+function circle(x, y, r, color) { g.fillStyle = color; g.beginPath(); g.arc(x, y, Math.max(0, r), 0, 7); g.fill(); }
+
+function hook(t) {
+  g.fillStyle = '#0E1628'; g.fillRect(0, 0, W, H);
+  line('One small dot.', 620, 110, '#F4F6FB', t, -.3);          // negative start: text is already visible on frame 0
+  circle(W / 2, 1000, 90 + 8 * Math.sin(t * 3), '#FFC46B');
+}
+function idea(t) {
+  g.fillStyle = '#FFC46B'; g.fillRect(0, 0, W, H);
+  line('Becomes the', 620, 110, '#0E1628', t, B.idea + .35);
+  line('next scene.', 750, 110, '#0E1628', t, B.idea + .6);
+  const k = out(prog(t, B.idea + .6, B.idea + 1.2)), s = 300 * k;
+  g.fillStyle = '#0E1628'; g.beginPath(); g.roundRect(W / 2 - s / 2, 1060 - s / 2, s, s, 48); g.fill();
+}
+function close(t) {
+  g.fillStyle = '#0E1628'; g.fillRect(0, 0, W, H);
+  line('Now make yours.', 960, 110, '#F4F6FB', t, B.close + .35);
+}
+
+function renderAt(t) {
+  g.setTransform(S, 0, 0, S, 0, 0);
+  if (t < B.idea) {                                              // the dot floods the screen and becomes scene 2
+    hook(t); const k = inOut(prog(t, B.idea - .5, B.idea)); if (k > 0) circle(W / 2, 1000, 90 + 1500 * k, '#FFC46B');
+  } else if (t < B.close) {                                      // the square floods the screen and becomes scene 3
+    idea(t); const k = inOut(prog(t, B.close - .5, B.close)), s = 300 + 3000 * k;
+    if (k > 0) { g.fillStyle = '#0E1628'; g.beginPath(); g.roundRect(W / 2 - s / 2, 1060 - s / 2, s, s, 48); g.fill(); }
+  } else close(t);
+}
+
+window.renderAt = renderAt;
+window.TOTAL = B.T;
+window.ready = document.fonts.ready;
+window.EVENTS = [{ name: 'idea.square', t: B.idea + .6 }, { name: 'close.text', t: B.close + .35 }];
+
+if (q.has('t')) window.ready.then(() => renderAt(+q.get('t')));
+else { const t0 = performance.now(); (function loop() { renderAt(((performance.now() - t0) / 1000) % B.T); requestAnimationFrame(loop); })(); }
+</script></body></html>

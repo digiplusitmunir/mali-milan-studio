@@ -1,0 +1,74 @@
+RAJASTHANI MALI MILAN - 30 s LAUNCH FILM - REFINED PRODUCTION PROMPT (record of the approved storyboard, as built)
+
+GLOBAL
+  Format: 1080x1920 logical canvas, ?scale=2 -> 2160x3840 master, 30 fps, 30.000 s (900 frames). Engine: saas-animation page
+          contract (renderAt(t), TOTAL, ready, EVENTS, ?t=, ?scale=), single 2D canvas + GL3D panels, 8 sub-frame motion blur
+          (180 deg shutter). All beat times in one B object at the top of malimilan-launch.html.
+  Safe zone: headlines at y 300-440; end-card copy y 1030-1490, x 120-960.
+  Palette: maroonD #4A0D12 (fields, end card), maroon #861A20 (buttons, pins), saffron #F2A20C, gold #C98200, ink #1D1D1F,
+          grey #6E6E73, light #F2F2F4 / #ECECF0, white cards, cream #FBF7EF (phone/tree stage), map ocean #A9BDF0,
+          map land #F2EFE6, borders #D8CDB4, WhatsApp green #25D366 (share pill only).
+  Type: Anek Latin (variable, site font) 700 headlines 84-96 px, 500-700 UI; Anek Devanagari 600 for Hindi and the Om glyph.
+          Headlines sentence case, full stops as approved ("Miles apart." / "One Samaj.").
+  Look: flat brand colour, soft long shadows on cards only, no lens flares, no glows, no gradients other than subtle radial
+          fields on maroon. Avatars are initials circles only. Emblem (Shri Likhmidasji) always round-clipped, undistorted.
+  Camera grammar: S1-S2 one continuous globe move (spin west, then zoom into Rajasthan, never reverses). S3-S5 one phone
+          camera with a slow push (D0 2955 -> x1.06 closer) and a slow yaw to -0.2 rad. S6 slow push on tree. S7 locked.
+  Sound plan: synth SFX only (no beds, no risers): soft hit on mark land, pops on cluster splits / reactions / nodes,
+          ticks on taps, airy whooshes on real moves. SFX stem -20 to -25 LUFS, peaks <= -2 dBFS.
+
+SCENE 1  [0.00-3.10]  Hook
+  Purpose: brand mark + promise.  Subject: procedural flower mark from assets/logo/icon.svg (8 saffron ellipse petals rx60
+  ry140 at 120 px from centre, 45 deg steps; white centre r80; gold centre r40), centre (540,860).
+  Background: radial #6A1219 -> #4A0D12.  Motion: petals bloom one by one (start -0.12 s, stagger 0.07 s, 0.45 s outCubic,
+  scale along axis 0->1); mark scale 1.12->1 by 0.72 s; land squash 5% + white ring pulse r280->530 alpha .35->0 over 0.9 s;
+  idle rotate +6 deg and scale +2.5%. Text: "Miles apart." white 700 92 px y1330 @0.95; "One Samaj." saffron y1440 @1.35;
+  out @2.2. Transition: 8% squash 2.25-2.45, petals retract in reverse stagger 2.40-2.85 while the white centre grows into
+  the globe disc (r80 -> 400, centre -> (540,1000), white -> ocean) 2.45-3.15.  Sound: soft hit + low pop @0.72.
+
+SCENE 2  [2.50-8.35]  Find your Samaj
+  Orthographic globe (Natural Earth 110m; 50m South Asia + 10m Indian state lines once R>2600) on maroon. Spin lon0
+  210 -> 78 (west, over the Pacific and East Asia) 2.5-5.3 outCubic; zoom R 400 -> 13000 (log) 4.4-7.2 inOutCubic, anchor
+  moves so Dhansa (72.75E 25.05N) lands at (540,1230); slow push +4% until 8.35. Rajasthan border drawn slightly stronger.
+  Clusters (illustrative, 15 pins): total "15" pops @4.35; splits by zoom threshold into Rajasthan 9 / Gujarat 2 /
+  Mumbai-Pune 2 / South 2; Rajasthan splits into 7 pins + "2" (Dhansa+Sirohi); that splits as the zoom lands. Mumbai/Pune
+  stays a "2" cluster. Pins: maroon r13 + saffron ring r18 + white edge; clusters maroon r30-36, gold ring, white count.
+  City labels grey 20 px at close zoom. Text: "Find your Samaj," / "wherever you are." white 700 84 px y330/420 @3.25, out
+  @5.2. Tap ripple on Dhansa @7.35; Samaj card pops from the pin 7.45-7.8 (scale .92->1 from the tail, no bounce):
+  "Shri Likhmidasji Mali Samaj / Seva Sansthan Dhansa", "Dhansa", chips "Locality", "Not a member", maroon "Open Samaj >",
+  close x. "Open Samaj" tapped @8.2.  Caption "Illustrative map." grey.
+
+SCENE 3  [8.35-12.95]  Join
+  Card rect morphs into the projected phone screen rect 8.35-9.15 while the map fades to cream; phone body fades in.
+  Samaj page: maroon header, emblem avatar r78 (white + saffron rings), title, "Dhansa · Jalore, Rajasthan", members locked
+  ("Visible to members") -> "148" after approval (illustrative), "Request to join" saffron tapped @9.8 -> "Request sent ·
+  awaiting approval" @9.95 -> "✓ You're a member" @10.75. Membership card (maroon, flower mark, RAJASTHANI MALI MILAN,
+  "Ramesh Gehlot", Samaj name, "MEMBER ID RMM1001", perforation dots, sheen) grows out of the member button 11.0-11.7,
+  forward to z+380, sheen 11.7-12.4, returns into the button 12.3-12.9. Text: "Join your Samaj" ink / "in one tap." maroon
+  y318/404 @8.85, out @12.75.
+
+SCENE 4  [12.95-17.00]  Wall
+  Screen push to the Samaj Wall 12.95-13.45 (tabs Wall | Calendar | Members, saffron underline). Admin post with procedural
+  rangoli; reactions 👍 🙏 ॐ 🌼 👏 pop in 13.85 + 0.1 s stagger, counts count up (illustrative); Namaste tapped @14.35
+  (+1, highlighted); float-up bursts 14.4-15.3; "Share on WhatsApp" tapped @15.15; feed scrolls 260 px 15.6-16.4 to bring
+  in Kavita Solanki's post. Text: "Stay close," / "every day." @13.35, out @16.85.
+
+SCENE 5  [17.00-22.20]  Calendar -> event
+  Underline slides to Calendar, content pushes 17.0-17.5. March 2027 grid (Mon-first; 1 Mar = Mon), saffron dots on 6, 14,
+  21, 25, today ring on 3. 14 tapped @18.35; sheet up 18.55-19.05: rangoli header, "Sneh Milan Samaroh 2027", "Sun, 14 Mar ·
+  5:00 PM", "Samaj Bhawan, Dhansa", avatar stack "126 going"; "I'm attending" tapped @19.9 -> "✓ You're going", 127, your
+  "RG" avatar pops into the stack @20.05; 2D marigold-petal confetti from the button's projected position 20.0-21.9.
+  Text: "Never miss" / "a Milan." (maroon) @17.35, out @22.0.
+
+SCENE 6  [22.20-25.65]  Family tree
+  Phone falls back and away 22.2-23.0; your RG avatar lifts out of the stack and flies to the tree's "you" node
+  (390,1160). Tree grows outward: spouse 23.1, parents 23.4, grandparents 23.7, children 24.0 (bezier lines draw first,
+  then node pops scale .85->1 + fade). Initials circles in maroon/saffron/gold/terracotta, names 24 px, RMM ids 18 px grey.
+  Text: "Your roots," / "together." @23.0 out @24.95. 8% squash on the you node 24.85-25.0, maroon flood from it
+  25.0-25.65.
+
+SCENE 7  [25.65-30.00]  End card (no camera drift)
+  Deep maroon radial field. Emblem circle r125 at (540,700), white 10 px + saffron 5 px rings; 8 saffron petals behind,
+  turning 4 deg/s; sheen sweep 25.95-26.7. "RAJASTHANI" saffron 34 px tracked 10 px y1062; "Mali Milan" white 700 124 px
+  y1180; "अपने समाज से जुड़िए" Anek Devanagari 600 54 px y1262 @26.4; search box @26.9 types "mali-milan.in" 27.25-28.05
+  with caret; CTA "Join your Samaj →" saffron @28.35. Hold.

@@ -1,0 +1,33 @@
+{
+  "name": "mali-milan-creator",
+  "version": "1.1.0",
+  "description": "Social media video studio for Mali Milan: brief, script, scene plan, ElevenLabs voiceover with Whisper word timings, HTML build (saas-animation canvas engine or HyperFrames), Playwright checks, yt-dlp downloads for references, FFmpeg render and sound, and a shared playbook of what worked.",
+  "author": {
+    "name": "Mali Milan social media team"
+  },
+  "keywords": [
+    "video",
+    "reels",
+    "animation",
+    "voiceover",
+    "mali-milan"
+  ],
+  "userConfig": {
+    "elevenlabs_api_key": {
+      "type": "string",
+      "title": "ElevenLabs API key",
+      "description": "Your own ElevenLabs API key, used only for voiceovers. Leave empty if you will not make voiceovers. Stored in Claude Code's credential store.",
+      "sensitive": true
+    },
+    "voice_output_dir": {
+      "type": "directory",
+      "title": "Voiceover output folder",
+      "description": "Folder where ElevenLabs saves generated audio, for example the videos folder inside your mali-milan-studio copy."
+    },
+    "downloads_dir": {
+      "type": "directory",
+      "title": "YouTube downloads folder",
+      "description": "Where the yt-dlp server saves downloaded video and audio. Leave empty to use your Videos and Music folders."
+    }
+  }
+}

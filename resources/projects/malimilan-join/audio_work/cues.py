@@ -1,0 +1,7 @@
+# effect cues: soft ticks on taps, pops on arrivals, airy whooshes only on real moves; each lands one frame (0.042 s) after its picture
+import json
+T = 'Synth Tick'; P = 'Synth Pop'; H = 'Synth Soft Hit'; W = 'Synth Whoosh '
+C = [('msg.out', P, -27, 1.1), ('msg.in', P, -25, 0.9), ('number', W + '1', -32, 1), ('link.tap', T, -24, 1), ('link.open', W + '2', -29, 0.95), ('hindi', P, -27, 1.05), ('login.tap', T, -24, 1.05), ('send.tap', T, -24, 0.97), ('sms.fly', W + '1', -32, 1.05), ('sms.land', P, -25, 1.15), ('code.ok', P, -24, 1.25),
+  ('card.b', W + '1', -33, 1), ('gotra.tap', T, -25, 1.08), ('card.c', W + '1', -33, 0.94), ('pin', P, -26, 0.85), ('photo.snap', 'Synth Shutter', -25, 1), ('photo.ok', P, -26, 1.1), ('create.tap', T, -24, 1), ('join.tap', T, -23, 0.95), ('request.fly', W + '2', -30, 1), ('doors.close', H, -23, 0.9), ('doors.open', W + '3', -31, 1),
+  ('notice', P, -28, 0.95), ('members', P, -28, 1.05), ('bhakti.tap', T, -24, 1.03), ('bhajan', P, -28, 1), ('festival', P, -28, 1.12), ('family.tap', T, -24, 0.97), ('father.tap', T, -24, 1.05), ('add.tap', T, -24, 1), ('father', P, -25, 0.95), ('mother', P, -25, 1.08), ('end.land', H, -23, 1), ('cta', P, -27, 0.9)]
+json.dump([{'event': e, 'file': f, 'db': d, 'pitch': p, 'offset': 0.042, 'align': 'start' if 'Whoosh' in f else 'peak', 'lp': 6000 if f == T else 4500} for e, f, d, p in C], open('audio_work/cues.json', 'w'), indent=0)

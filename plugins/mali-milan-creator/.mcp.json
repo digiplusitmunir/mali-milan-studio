@@ -1,0 +1,33 @@
+{
+  "mcpServers": {
+    "playwright": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@playwright/mcp@latest"
+      ]
+    },
+    "elevenlabs": {
+      "command": "uvx",
+      "args": [
+        "elevenlabs-mcp"
+      ],
+      "env": {
+        "ELEVENLABS_API_KEY": "${user_config.elevenlabs_api_key}",
+        "ELEVENLABS_MCP_BASE_PATH": "${user_config.voice_output_dir}"
+      }
+    },
+    "yt-dlp": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/manshaaazar/yt-dlp-mcp@7d7c3a04202d14c7f42baa595c11cc589bd2512e",
+        "ytdlp-mcp"
+      ],
+      "env": {
+        "YTDLP_VIDEO_DIR": "${user_config.downloads_dir}",
+        "YTDLP_AUDIO_DIR": "${user_config.downloads_dir}"
+      }
+    }
+  }
+}

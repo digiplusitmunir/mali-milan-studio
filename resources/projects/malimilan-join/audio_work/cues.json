@@ -1,0 +1,308 @@
+[
+{
+"event": "msg.out",
+"file": "Synth Pop",
+"db": -27,
+"pitch": 1.1,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "msg.in",
+"file": "Synth Pop",
+"db": -25,
+"pitch": 0.9,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "number",
+"file": "Synth Whoosh 1",
+"db": -32,
+"pitch": 1,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "link.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "link.open",
+"file": "Synth Whoosh 2",
+"db": -29,
+"pitch": 0.95,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "hindi",
+"file": "Synth Pop",
+"db": -27,
+"pitch": 1.05,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "login.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1.05,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "send.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 0.97,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "sms.fly",
+"file": "Synth Whoosh 1",
+"db": -32,
+"pitch": 1.05,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "sms.land",
+"file": "Synth Pop",
+"db": -25,
+"pitch": 1.15,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "code.ok",
+"file": "Synth Pop",
+"db": -24,
+"pitch": 1.25,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "card.b",
+"file": "Synth Whoosh 1",
+"db": -33,
+"pitch": 1,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "gotra.tap",
+"file": "Synth Tick",
+"db": -25,
+"pitch": 1.08,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "card.c",
+"file": "Synth Whoosh 1",
+"db": -33,
+"pitch": 0.94,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "pin",
+"file": "Synth Pop",
+"db": -26,
+"pitch": 0.85,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "photo.snap",
+"file": "Synth Shutter",
+"db": -25,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "photo.ok",
+"file": "Synth Pop",
+"db": -26,
+"pitch": 1.1,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "create.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "join.tap",
+"file": "Synth Tick",
+"db": -23,
+"pitch": 0.95,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "request.fly",
+"file": "Synth Whoosh 2",
+"db": -30,
+"pitch": 1,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "doors.close",
+"file": "Synth Soft Hit",
+"db": -23,
+"pitch": 0.9,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "doors.open",
+"file": "Synth Whoosh 3",
+"db": -31,
+"pitch": 1,
+"offset": 0.042,
+"align": "start",
+"lp": 4500
+},
+{
+"event": "notice",
+"file": "Synth Pop",
+"db": -28,
+"pitch": 0.95,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "members",
+"file": "Synth Pop",
+"db": -28,
+"pitch": 1.05,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "bhakti.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1.03,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "bhajan",
+"file": "Synth Pop",
+"db": -28,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "festival",
+"file": "Synth Pop",
+"db": -28,
+"pitch": 1.12,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "family.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 0.97,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "father.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1.05,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "add.tap",
+"file": "Synth Tick",
+"db": -24,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 6000
+},
+{
+"event": "father",
+"file": "Synth Pop",
+"db": -25,
+"pitch": 0.95,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "mother",
+"file": "Synth Pop",
+"db": -25,
+"pitch": 1.08,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "end.land",
+"file": "Synth Soft Hit",
+"db": -23,
+"pitch": 1,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+},
+{
+"event": "cta",
+"file": "Synth Pop",
+"db": -27,
+"pitch": 0.9,
+"offset": 0.042,
+"align": "peak",
+"lp": 4500
+}
+]
